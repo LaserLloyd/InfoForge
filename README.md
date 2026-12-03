@@ -83,6 +83,8 @@ As of December 2026.
 
 Use Kiwix alone when you want to read and browse articles yourself; InfoForge is built on it. Use AnythingLLM, or Open WebUI (which can run fully offline with local models), when you want a chat interface over your own files rather than a command-line lookup tool.
 
+Perplexity searches the internet in real time and puts numbered citations in each answer ([how it works](https://www.perplexity.ai/help-center/en/articles/10352895-how-does-perplexity-work)). Use it when you are connected and need current information. InfoForge answers from archives on your own disk.
+
 ## License and contact
 
 MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; see [Content licensing](docs/guide.md#content-licensing). Security reports: [SECURITY.md](SECURITY.md). History: [CHANGELOG.md](CHANGELOG.md).
