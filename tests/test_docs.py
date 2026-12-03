@@ -82,7 +82,11 @@ def test_mcp_reference_lists_the_tools():
 
 # ----------------------------------------------------------- the hand-written README
 
-README = (ROOT / "README.md").read_text(encoding="utf-8")
+# The README is the short front page; the detail it used to carry lives in these documents.
+README = "\n".join(
+    (ROOT / name).read_text(encoding="utf-8")
+    for name in ("README.md", "docs/install.md", "docs/guide.md", "docs/overview.md")
+)
 
 
 def test_readme_documents_every_command():
