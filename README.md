@@ -85,6 +85,8 @@ Use Kiwix alone when you want to read and browse articles yourself; InfoForge is
 
 Perplexity searches the internet in real time and puts numbered citations in each answer ([how it works](https://www.perplexity.ai/help-center/en/articles/10352895-how-does-perplexity-work)). Use it when you are connected and need current information. InfoForge answers from archives on your own disk.
 
+Gemini Notebook, the Google service that notebooklm.google now leads to, answers from the sources you upload (PDFs, websites, YouTube videos, audio files, Google Docs or Slides) with in-line citations ([its help page](https://support.google.com/notebooklm/answer/16164461)). Use it when the sources are your own documents and you are signed in to a Google account. InfoForge works offline, on whole archives such as Wikipedia.
+
 ## License and contact
 
 MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; see [Content licensing](docs/guide.md#content-licensing). Security reports: [SECURITY.md](SECURITY.md). History: [CHANGELOG.md](CHANGELOG.md).
