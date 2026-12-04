@@ -73,19 +73,17 @@ You should see an answer followed by a list of cited articles and a licence line
 
 As of December 2026.
 
-| | InfoForge | [Kiwix](https://github.com/kiwix/kiwix-tools) alone | [AnythingLLM](https://docs.anythingllm.com/) |
-|---|---|---|---|
-| Main job | Answers questions from Kiwix archives with a local or remote model | Serves ZIM files over HTTP; full-text search is a separate tool | Chat and RAG over your own documents, with agents |
-| Writes an answer for you | Yes | No | Yes |
-| Says when the sources lack the answer | Yes, with its own exit code | Not applicable | Query mode says when it finds no match |
-| Content | Any ZIM, such as offline Wikipedia | Any ZIM | Documents you add |
-| Licence | MIT-0 (Kiwix content keeps its own licence) | GPLv3 or later | MIT |
+| | InfoForge | [Kiwix](https://github.com/kiwix/kiwix-tools) alone | [AnythingLLM](https://docs.anythingllm.com/) | [Perplexity](https://www.perplexity.ai/help-center/en/articles/10352895-how-does-perplexity-work) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16164461) |
+|---|---|---|---|---|---|
+| Main job | Answers questions from Kiwix archives with a local or remote model | Serves ZIM files over HTTP; full-text search is a separate tool | Chat and RAG over your own documents, with agents | Answers from a real-time internet search, with numbered citations | Answers from the sources you upload, with in-line citations |
+| Writes an answer for you | Yes | No | Yes | Yes | Yes |
+| Says when the sources lack the answer | Yes, with its own exit code | Not applicable | Query mode says when it finds no match | Not found in the page we read | Not found in the page we read |
+| Content | Any ZIM, such as offline Wikipedia | Any ZIM | Documents you add | The live internet | Your uploads: PDFs, websites, YouTube videos, audio files, Google Docs or Slides |
+| Licence | MIT-0 (Kiwix content keeps its own licence) | GPLv3 or later | MIT | A web service | A Google service; you sign in with a Google account |
 
 Use Kiwix alone when you want to read and browse articles yourself; InfoForge is built on it. Use AnythingLLM, or Open WebUI (which can run fully offline with local models), when you want a chat interface over your own files rather than a command-line lookup tool.
 
-Perplexity searches the internet in real time and puts numbered citations in each answer ([how it works](https://www.perplexity.ai/help-center/en/articles/10352895-how-does-perplexity-work)). Use it when you are connected and need current information. InfoForge answers from archives on your own disk.
-
-Gemini Notebook, the Google service that notebooklm.google now leads to, answers from the sources you upload (PDFs, websites, YouTube videos, audio files, Google Docs or Slides) with in-line citations ([its help page](https://support.google.com/notebooklm/answer/16164461)). Use it when the sources are your own documents and you are signed in to a Google account. InfoForge works offline, on whole archives such as Wikipedia.
+Use Perplexity when you are connected and need current information. Use Gemini Notebook, the Google service that notebooklm.google now leads to, when the sources are your own documents. InfoForge works offline, on whole archives such as Wikipedia on your own disk.
 
 ## License and contact
 
