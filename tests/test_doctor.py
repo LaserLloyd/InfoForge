@@ -88,8 +88,28 @@ def test_failing_report_carries_the_doctor_failed_error(config_path, healthy):
 def test_llm_http_error_and_unlisted_model(config_path, healthy):
     failed = rows(doctor.run(str(config_path), session=Net(status=500)))["llm primary"]
     assert "HTTP 500" in failed.detail
-    unlisted = rows(doctor.run(str(config_path), session=Net(models=["other"])))["llm primary"]
+    # one model listed: a single-model server (llama-server) may ignore the
+    # name, so this is a warning -- and the table must SHOW it as one
+    report = doctor.run(str(config_path), session=Net(models=["other"]))
+    unlisted = rows(report)["llm primary"]
+    assert unlisted.ok
     assert "WARNING: model_id not in /models list" in unlisted.detail
+    text = report.render()
+    assert "[WARN] llm primary" in text and "[PASS] llm primary" not in text
+    assert "1 warning" in text
+
+
+def test_model_missing_from_a_multi_model_server_fails(config_path, healthy):
+    # A server that lists several models (StudioForge, LM Studio, vLLM, a
+    # router) rejects an id it does not list: every `ask` would fail, so the
+    # doctor must not say "all checks passed" (2026-12-16: the rig's copy of
+    # the configured model was deleted and doctor still passed).
+    report = doctor.run(str(config_path), session=Net(models=["a", "b"]))
+    row = rows(report)["llm primary"]
+    assert not row.ok
+    assert "not served" in row.detail and "test-model" in row.detail
+    assert not report.ok
+    assert "problems found" in report.render()
 
 
 def test_llm_probe_sends_the_bearer_token_only_when_configured():

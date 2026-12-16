@@ -7,6 +7,12 @@ since 2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `doctor` failed to flag a model the server does not serve: when the endpoint lists several
+  models and `model_id` is not among them, the `llm` row now FAILS (every `ask` would be
+  rejected). With a single listed model (a single-model server may ignore the name) it stays a
+  warning, and the table now shows it as `[WARN]` and counts it in the summary line.
+
 ## [2.2.1] - 2026-11-01
 
 Same as 2.2.0 plus what its first CI run needed (the `v2.2.0` tag was pushed before this

@@ -69,10 +69,16 @@ def render(report: dict) -> str:
         if not check["ok"]:
             mark = "FAIL"
         else:
-            mark = "WARN" if check["detail"].startswith("WARNING") else "PASS"
+            mark = "WARN" if "WARNING" in check["detail"] else "PASS"
         lines.append(f"  [{mark}] {check['name'].ljust(width)}  {check['detail']}")
+    warnings = sum(1 for c in checks if c["ok"] and "WARNING" in c["detail"])
     lines.append("")
-    lines.append("doctor: " + ("all checks passed" if report["ok"] else "problems found"))
+    if not report["ok"]:
+        lines.append("doctor: problems found")
+    elif warnings:
+        lines.append(f"doctor: all checks passed, {warnings} warning(s) above")
+    else:
+        lines.append("doctor: all checks passed")
     return "\n".join(lines)
 
 
@@ -96,10 +102,19 @@ def _check_llm(report: Report, label: str, endpoint, timeout: float,
     try:
         data = resp.json().get("data", [])
         ids = [str(m.get("id")) for m in data if isinstance(m, dict)]
+        if len(ids) > 1 and endpoint.model_id not in ids:
+            # A server that lists several models (StudioForge, LM Studio,
+            # vLLM, a router) rejects an id it does not list: every `ask`
+            # would fail, so this is a failure, not a footnote.
+            report.add(label, False, f"{redact_url(endpoint.base_url)} reachable, but model "
+                                     f"{endpoint.model_id} is not served there "
+                                     f"({len(ids)} other models listed)")
+            return
         if ids:
+            # one id listed: a single-model server may ignore the name
             served = " (model listed)" if endpoint.model_id in ids else \
                      " (WARNING: model_id not in /models list)"
-    except ValueError:
+    except (ValueError, AttributeError):
         pass
     report.add(label, True, f"{redact_url(endpoint.base_url)} reachable, model "
                             f"{endpoint.model_id}{served}")
