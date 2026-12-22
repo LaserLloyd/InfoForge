@@ -18,14 +18,19 @@ its own when the brain is down.
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import shlex
 import sys
+import textwrap
+import time
+from dataclasses import replace
 from pathlib import Path
 
 from . import __version__, api, kiwix
 from . import answer as answer_mod
 from . import doctor as doctor_mod
+from . import keys as keys_mod
 from . import settings_schema as schema
 from .config import (
     EXIT_CITATION,
@@ -70,8 +75,15 @@ def _print_sources(sources: list[dict], stream=None) -> None:
 
 def cmd_ask(args) -> int:
     question = " ".join(args.question).strip()
-    result = api.ask(question, strict=args.strict, max_articles=args.max_articles,
-                     config=args.config, notify=None if args.json else note)
+    cfg = None
+    if args.max_wait is not None:
+        try:
+            cfg = replace(load_config(args.config), hold_wait_s=max(0, args.max_wait))
+        except InfoForgeError:
+            pass   # api.ask reports the same problem in the shape the caller expects
+    result = api.ask(question, strict=not args.allow_uncited,
+                     max_articles=args.max_articles, config=args.config, cfg=cfg,
+                     notify=None if args.json else note)
     code = result["exit_code"]
     error = result.get("error")
 
@@ -83,19 +95,35 @@ def cmd_ask(args) -> int:
         if result["uncited"] and result["verdict"] != "not_in_sources":
             print(answer_mod.UNCITED_WARNING)
             print()
+        elif result.get("unsupported_numbers") and result["verdict"] != "not_in_sources":
+            print("CHECK: not found in the articles that were read: "
+                  + ", ".join(result["unsupported_numbers"]))
+            print()
         _print_sources(result["sources"])
         if result.get("attribution"):
             print()
             print(f"Attribution: {result['attribution']}")
     elif result["sources"]:
-        # Exit 5 (every LLM down): the sources are still worth having.
-        _print_sources(result["sources"], stream=sys.stdout)
+        # The model is away, busy or refused its key: the passages that match
+        # are still worth having, and nothing below was written by a model.
+        print("No written answer: the answering model is not available. These passages are "
+              "quoted from the articles.")
+        for i, src in enumerate(result["sources"], 1):
+            print()
+            print(f"[{i}] {src['title']} — {src['url']}")
+            if src.get("excerpt"):
+                print(textwrap.fill(src["excerpt"], 88, initial_indent="    ",
+                                    subsequent_indent="    "))
+        if result.get("attribution"):
+            print()
+            print(f"Attribution: {result['attribution']}")
 
     if code == EXIT_NOT_IN_SOURCES:
         print("infoforge: not in the sources: the retrieved articles do not "
               "contain the answer (nothing was invented)", file=sys.stderr)
     elif code == EXIT_CITATION:
-        print("infoforge: strict mode: answer cited no sources", file=sys.stderr)
+        print("infoforge: refused: the reply cited no sources, so it is not an answer from "
+              "the library (--allow-uncited accepts it)", file=sys.stderr)
     elif error:
         print(f"infoforge: error: {error['message']}", file=sys.stderr)
     return code
@@ -120,6 +148,9 @@ def cmd_search(args) -> int:
         for i, src in enumerate(result["sources"], 1):
             print(f"[{i}] {src['title']}  (score {src['score']:.1f}, {src['chars']} chars)")
             print(f"    {src['url']}")
+            if src.get("excerpt"):
+                print(textwrap.fill(src["excerpt"], 88, initial_indent="    ",
+                                    subsequent_indent="    "))
     return EXIT_OK
 
 
@@ -159,6 +190,9 @@ def _print_status(cfg: Config, as_json: bool = False) -> int:
         print(f"  {info['ps']}")
     print(f"  serving:    {', '.join(info['serving']) or '(none)'}")
     print(f"  configured: {', '.join(info['configured']) or '(none)'}")
+    for book in info["archives"]:
+        print(f"  archive:    {book['name']}: {book['articles']:,} articles, made "
+              f"{book['date'] or 'on an unknown date'}")
     print(f"  url:        {info['kiwix_url']} "
           f"({'kiwix is answering' if info['kiwix_responding'] else 'kiwix is NOT answering'})")
     return EXIT_OK
@@ -221,6 +255,10 @@ def cmd_support_bundle(args) -> int:
 def cmd_zim(args) -> int:
     if args.action == "list":
         return _zim_list(api.zim_list(config=args.config), args.json)
+    if args.action == "verify":
+        return _zim_verify(args)
+    if args.action == "update":
+        return _zim_update(args)
     return _zim_check_update(api.zim_check_update(config=args.config), args.json)
 
 
@@ -239,6 +277,130 @@ def _zim_list(result: dict, as_json: bool) -> int:
     return EXIT_OK
 
 
+def _zim_verify(args) -> int:
+    note("reading every enabled archive in full; a 50 GB archive takes a few minutes")
+    result = api.zim_verify(config=args.config)
+    if args.json:
+        _dump(result)
+    else:
+        for row in result["archives"]:
+            print(f"  {row['file']}: {row['problem'] or 'whole, matches its checksum'}")
+    return EXIT_OK if result["ok"] else EXIT_FAILED
+
+
+def _zim_update(args) -> int:
+    if not args.go:
+        code = _zim_check_update(api.zim_check_update(config=args.config), args.json)
+        if not args.json:
+            print("Nothing was changed. `infoforge zim update --go` downloads, checks and "
+                  "switches to a newer dump.")
+        return code
+    result = api.zim_update(args.file, keep_previous=args.keep_previous, config=args.config)
+    if args.json:
+        _dump(result)
+        return EXIT_OK
+    for row in result["updated"]:
+        if row["action"] == "updated":
+            print(f"{row['file']}: now the {row['latest']} dump (was {row['local_date']})")
+        elif not args.quiet:
+            print(f"{row['file']}: already the newest dump ({row['latest']})")
+    return EXIT_OK
+
+
+# -------------------------------------------------------------------- health
+
+def cmd_health(args) -> int:
+    report = api.health(fix=args.fix, config=args.config)
+    if args.json:
+        _dump(report)
+        return EXIT_OK if report["ok"] else EXIT_FAILED
+    for text in report["fixed"]:
+        print(f"infoforge: repaired: {text}")
+    if report["problems"]:
+        print("infoforge: the offline library is not answering properly: "
+              + "; ".join(report["problems"]))
+    elif not args.quiet:
+        dates = ", ".join(f"{a['file']} of {a['date']}" for a in report["archives"])
+        print(f"infoforge: the library answers ({dates})")
+        for text in report["warnings"]:
+            print(f"infoforge: note: {text}")
+    return EXIT_OK if report["ok"] else EXIT_FAILED
+
+
+# ---------------------------------------------------------------------- keys
+
+def _read_new_key() -> str:
+    """From a hidden prompt, or one line of piped input; never an argument."""
+    if sys.stdin.isatty():
+        return getpass.getpass("New key (not shown): ")
+    return sys.stdin.readline()
+
+
+def _ago(ts: float | None) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)) if ts else "never recorded"
+
+
+def cmd_keys(args) -> int:
+    cfg = load_config(args.config)
+    if args.action == "list":
+        rows = keys_mod.status(cfg)
+        if args.json:
+            _dump({"keys": rows})
+            return EXIT_OK
+        for row in rows:
+            print(f"{row['name']}: {row['state']}")
+            print(f"    for:         {row['used_for']}")
+            print(f"    set in:      {row['where']}")
+            print(f"    last worked: {_ago(row['last_worked'])}")
+            if row["state"] == keys_mod.REJECTED:
+                print(f"    refused:     {_ago(row['last_refused'])}")
+        print("\nThis command never shows a key. "
+              "infoforge keys test | set llm | remove llm")
+        return EXIT_OK
+    if args.action == "set":
+        keys_mod.find(cfg, args.name)
+        keys_mod._editable(cfg, args.name)   # say so before asking for a key
+        keys_mod.set_key(cfg, args.name, _read_new_key())
+        print(f"{args.name}: saved in {cfg.path}")
+        cfg = load_config(args.config)
+    elif args.action == "remove":
+        keys_mod.remove_key(cfg, args.name)
+        print(f"{args.name}: removed from {cfg.path}")
+        return EXIT_OK
+    names = [args.name] if args.action == "set" or args.name_given else \
+        [keys_mod.slot_name(i) for i in range(len(cfg.endpoints))]
+    results = [keys_mod.test(cfg, name) for name in names]
+    if args.json:
+        _dump({"tests": results})
+    else:
+        for row in results:
+            print(f"{row['name']}: {row['message']}")
+    return EXIT_OK if all(r["ok"] for r in results) else EXIT_FAILED
+
+
+# ----------------------------------------------------------------------- web
+
+def cmd_web(args) -> int:
+    from . import web
+    cfg = load_config(args.config)
+    bind = args.bind or cfg.web_bind
+    if bind not in doctor_mod.LOOPBACK_BINDS:
+        warn(f"listening on {bind}: this page has no sign-in, so anything that can reach "
+             "this machine can use it")
+    port = args.port or cfg.web_port
+    shown = f"[{bind}]" if ":" in bind else bind
+    note(f"open http://{shown}:{port}/ (Ctrl-C stops it)")
+    try:
+        web.serve(cfg, bind=bind, port=port)
+    except OSError as exc:
+        raise InfoForgeError(f"cannot listen on {shown}:{port}: {exc.strerror}",
+                             code="usage_error",
+                             fix="Choose another port with --port or web_port.") from None
+    except KeyboardInterrupt:
+        pass
+    return EXIT_OK
+
+
 def _zim_check_update(result: dict, as_json: bool) -> int:
     if as_json:
         _dump(result)
@@ -250,14 +412,18 @@ def _zim_check_update(result: dict, as_json: bool) -> int:
         if row["error"]:
             print(f"  {row['file']}: {row['error']}")
         elif not row["latest"]:
-            print(f"  {row['file']}: no catalog entry found for {row['family']!r}")
+            print(f"  {row['file']}: the Kiwix catalogue does not list {row['family']!r}, so "
+                  "its age cannot be compared")
+        elif row["newer_available"] is None:
+            print(f"  {row['file']}: the newest dump is {row['latest']}; the date of the local "
+                  "copy is unknown (start kiwix-serve to read it)")
         elif row["newer_available"]:
             print(f"  {row['file']}: NEWER dump available ({row['latest']}, "
                   f"local {row['local_date']})")
         else:
             print(f"  {row['file']}: up to date (catalog {row['latest']}, "
-                  f"local {row['local_date'] or 'undated'})")
-    print("\n(report only — InfoForge never downloads a ZIM for you)")
+                  f"local {row['local_date']})")
+    print("\n(report only; nothing was downloaded)")
     return EXIT_OK
 
 
@@ -330,7 +496,8 @@ def cmd_zimify(args) -> int:
 
 #: Flags each question-taking subcommand knows: name -> number of values it takes.
 _QUERY_FLAGS: dict[str, dict[str, int]] = {
-    "ask": {"--json": 0, "--strict": 0, "--max-articles": 1, "-h": 0, "--help": 0},
+    "ask": {"--json": 0, "--strict": 0, "--allow-uncited": 0, "--max-wait": 1,
+            "--max-articles": 1, "-h": 0, "--help": 0},
     "search": {"--json": 0, "--text": 0, "--no-ensure": 0, "--max-articles": 1,
                "-h": 0, "--help": 0},
 }
@@ -412,8 +579,13 @@ def build_parser() -> argparse.ArgumentParser:
                           "(use -- to be explicit)")
     ask.add_argument("--json", action="store_true", help="machine-readable output")
     ask.add_argument("--strict", action="store_true",
-                     help="exit 4 if the answer cites none of the sources "
-                          "(exit 6, not-in-sources, applies with or without it)")
+                     help="the default since 2.3: exit 4 if the answer cites none of the "
+                          "sources (accepted for older scripts)")
+    ask.add_argument("--allow-uncited", action="store_true",
+                     help="exit 0, with a warning, for an answer that cites no source")
+    ask.add_argument("--max-wait", type=int, metavar="SECONDS",
+                     help="longest wait for a busy model before giving up "
+                          "(default: hold_wait_s, 300)")
     ask.add_argument("--max-articles", type=int, metavar="N",
                      help="override max_articles from the config")
     ask.set_defaults(func=cmd_ask)
@@ -451,9 +623,38 @@ def build_parser() -> argparse.ArgumentParser:
     bundle.set_defaults(func=cmd_support_bundle)
 
     zim = sub.add_parser("zim", help="ZIM registry")
-    zim.add_argument("action", choices=("list", "check-update"))
+    zim.add_argument("action", choices=("list", "check-update", "update", "verify"),
+                     help="update: replace an archive with the newest dump (needs --go); "
+                          "verify: read the archives in full against their checksum")
+    zim.add_argument("--go", action="store_true",
+                     help="update: really download and switch (a dump can be 50 GB)")
+    zim.add_argument("--file", metavar="NAME", help="update: only this archive")
+    zim.add_argument("--keep-previous", action="store_true",
+                     help="update: keep the old archive as <name>.previous")
+    zim.add_argument("--quiet", action="store_true",
+                     help="update: print nothing when there is nothing newer")
     zim.add_argument("--json", action="store_true", help="machine-readable output")
     zim.set_defaults(func=cmd_zim)
+
+    health = sub.add_parser("health", help="does the library answer? one line, for a timer")
+    health.add_argument("--quiet", action="store_true", help="print nothing when healthy")
+    health.add_argument("--fix", action="store_true",
+                        help="start or recreate a stopped or stale kiwix container")
+    health.add_argument("--json", action="store_true", help="machine-readable output")
+    health.set_defaults(func=cmd_health)
+
+    keys = sub.add_parser("keys", help="list, set, test or remove the keys (never shown)")
+    keys.add_argument("action", nargs="?", default="list",
+                      choices=("list", "set", "test", "remove"))
+    keys.add_argument("name", nargs="?", default=None,
+                      help="llm (the default), fallback-1, ...")
+    keys.add_argument("--json", action="store_true", help="machine-readable (list and test)")
+    keys.set_defaults(func=cmd_keys)
+
+    web = sub.add_parser("web", help="ask and read in a browser")
+    web.add_argument("--port", type=int, metavar="N", help="default: web_port (8091)")
+    web.add_argument("--bind", metavar="ADDRESS", help="default: web_bind (127.0.0.1)")
+    web.set_defaults(func=cmd_web)
 
     config = sub.add_parser("config", help="show the effective settings or the schema")
     config.add_argument("action", choices=("show", "schema"))
@@ -479,6 +680,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(protect_query(raw))
+    if args.command == "keys":
+        args.name_given = args.name is not None
+        args.name = args.name or keys_mod.PRIMARY
     try:
         return args.func(args)
     except InfoForgeError as exc:

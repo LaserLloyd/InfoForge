@@ -1,0 +1,9 @@
+[Unit]
+Description=InfoForge: does the offline library answer (and restart it if not)
+
+[Service]
+Type=oneshot
+# Silent when healthy. When it cannot put things right it prints one line and
+# fails, so whatever watches for failed units picks it up.
+ExecStart=%h/.local/bin/infoforge health --fix --quiet
+TimeoutStartSec=300

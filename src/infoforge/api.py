@@ -24,16 +24,16 @@ Conventions
 
 from __future__ import annotations
 
-import re
 import time
-import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
 import requests
 
 from . import answer as answer_mod
 from . import config as config_mod
+from . import corpus as corpus_mod
 from . import doctor as doctor_mod
+from . import keys as keys_mod
 from . import kiwix, retrieve, settings_schema
 from .config import Config
 from .errors import (
@@ -49,7 +49,7 @@ from .errors import (
 )
 from .logging_ import event, note, question_fields
 
-CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries"
+CATALOG_URL = corpus_mod.CATALOG_URL
 
 #: How long `--no-ensure` waits for a kiwix-serve that accepts and then hangs.
 #: A dead one (connection refused) answers instantly.
@@ -131,7 +131,8 @@ def _licensed(cfg: Config, sources: list[retrieve.Source]) -> list[tuple[retriev
 
 def source_rows(cfg: Config, sources: list[retrieve.Source]) -> list[dict]:
     """The ``sources`` rows of an ``ask`` envelope (title, url, score, license)."""
-    return [{"title": s.title, "url": s.url, "score": s.score, "license": lic}
+    return [{"title": s.title, "url": s.url, "score": s.score, "license": lic,
+             "excerpt": s.excerpt}
             for s, lic in _licensed(cfg, sources)]
 
 
@@ -195,7 +196,8 @@ def search(question: str, *, max_articles: int | None = None, text: bool = False
 
     rows = []
     for s in sources:
-        row = {"title": s.title, "url": s.url, "score": s.score, "chars": len(s.text)}
+        row = {"title": s.title, "url": s.url, "score": s.score, "chars": len(s.text),
+               "excerpt": s.excerpt}
         if text:
             # The extracted article text itself (already cut to max_chars
             # around the question's keywords), for a caller that answers with
@@ -227,10 +229,14 @@ def _envelope(cfg: Config | None, exit_code: int, question: str,
     return out
 
 
-def ask(question: str, *, strict: bool = False, max_articles: int | None = None,
+def ask(question: str, *, strict: bool = True, max_articles: int | None = None,
         ensure: bool = True, config: str | None = None, cfg: Config | None = None,
         session: requests.Session | None = None, notify: Notify = None) -> dict:
-    """The whole pipeline.  Always returns the result envelope (see module doc)."""
+    """The whole pipeline.  Always returns the result envelope (see module doc).
+
+    An answer that cites none of its sources is refused (exit 4, ``uncited``)
+    unless ``strict`` is False.
+    """
     question = question.strip()
     sources: list[retrieve.Source] = []
     loaded: Config | None = cfg
@@ -305,6 +311,7 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
         model_id=result.endpoint.model_id,
         cited=result.cited,
         uncited=result.uncited,
+        unsupported_numbers=result.unsupported_numbers,
     )
 
 
@@ -335,6 +342,9 @@ def status(*, config: str | None = None, cfg: Config | None = None,
             "podman": False,
         }
     info["kiwix_responding"] = kiwix.is_up(cfg, session=session)
+    served = kiwix.books(cfg, session=session) if info["kiwix_responding"] else None
+    info["archives"] = [{"name": b.name, "date": b.date or None, "articles": b.articles}
+                        for b in served or []]
     return info
 
 
@@ -364,55 +374,71 @@ def zim_list(*, config: str | None = None, cfg: Config | None = None) -> dict:
     return {"zim_dir": str(cfg.zim_dir), "zims": rows}
 
 
-_DATE_RE = re.compile(r"(\d{4})-(\d{2})")
-
-
 def zim_check_update(*, config: str | None = None, cfg: Config | None = None) -> dict:
     """Ask library.kiwix.org whether a newer dump exists.  REPORT ONLY.
 
-    This never downloads anything: ZIM dumps are tens of gigabytes and that is
-    a deliberate human decision, not something a status command should start.
-    It is the one InfoForge call that leaves the machine (to the Kiwix catalog).
+    Downloads nothing.  ``newer_available`` is True, False, or None when it
+    cannot be told (the catalogue does not list the archive, or its own date is
+    unknown).
     """
     cfg = load_cfg(config, cfg)
     results = []
     for zim in cfg.zims:
-        stem = zim.books_name
-        # Strip a trailing YYYY-MM so the catalog query matches the dump family.
-        family = re.sub(r"_\d{4}-\d{2}$", "", stem)
-        local = _DATE_RE.search(stem)
-        entry = {"file": zim.file, "family": family,
-                 "local_date": local.group(0) if local else None,
-                 "latest": None, "newer_available": None, "error": None}
-        try:
-            resp = requests.get(CATALOG_URL,
-                                params={"q": family, "count": "20"}, timeout=20)
-            resp.raise_for_status()
-            entry["latest"] = latest_catalog_date(resp.text, family)
-        except requests.exceptions.RequestException as exc:
-            entry["error"] = f"catalog unreachable: {exc}"
-        except ET.ParseError as exc:
-            entry["error"] = f"catalog response was not XML: {exc}"
-        if entry["latest"] and entry["local_date"]:
-            entry["newer_available"] = entry["latest"] > entry["local_date"]
-        results.append(entry)
+        row = corpus_mod.check_update(cfg, zim)
+        row.pop("_release", None)
+        results.append(row)
     return {"checked": results}
 
 
-def latest_catalog_date(xml_text: str, family: str) -> str | None:
-    """Newest YYYY-MM seen in catalog entry names matching ``family``."""
-    root = ET.fromstring(xml_text)
-    best = None
-    for element in root.iter():
-        if element.tag.rsplit("}", 1)[-1] != "name":
-            continue
-        name = (element.text or "").strip()
-        if family not in name:
-            continue
-        match = _DATE_RE.search(name)
-        if match and (best is None or match.group(0) > best):
-            best = match.group(0)
-    return best
+def zim_update(file: str | None = None, *, keep_previous: bool = False,
+               config: str | None = None, cfg: Config | None = None,
+               notify: Notify = None) -> dict:
+    """Download, verify and switch to the newest dump (see :mod:`infoforge.corpus`).
+
+    Without ``file``, every enabled archive.  Raises ``update_failed`` with the
+    old archive still in service.
+    """
+    cfg = load_cfg(config, cfg)
+    names = [z.file for z in cfg.enabled_zims if file is None or z.file == file]
+    if not names:
+        raise InfoForgeError(f"no enabled archive is called {file!r}" if file
+                             else "no archive is enabled", code="usage_error")
+    results = []
+    for name in names:
+        # Read the config again each time: an update may have renamed an entry.
+        cfg = config_mod.load(cfg.path) if cfg.path and results else cfg
+        zim = next(z for z in cfg.zims if z.file == name)
+        results.append(corpus_mod.update(cfg, zim, keep_previous=keep_previous,
+                                         notify=notify))
+    return {"updated": results}
+
+
+def zim_verify(*, config: str | None = None, cfg: Config | None = None) -> dict:
+    """Read every enabled archive in full and compare it with its own checksum."""
+    cfg = load_cfg(config, cfg)
+    rows = []
+    for zim in cfg.enabled_zims:
+        fault = corpus_mod.check_content(cfg.zim_dir / zim.file)
+        rows.append({"file": zim.file, "ok": not fault, "problem": fault or None})
+    return {"ok": all(r["ok"] for r in rows) and bool(rows), "archives": rows}
+
+
+# -------------------------------------------------------------------- health
+
+def health(*, fix: bool = False, config: str | None = None, cfg: Config | None = None,
+           session: requests.Session | None = None, notify: Notify = None) -> dict:
+    """Does the library answer?  See :func:`infoforge.corpus.health`."""
+    cfg = load_cfg(config, cfg)
+    report = corpus_mod.health(cfg, fix=fix, session=session, notify=notify)
+    event("health", ok=report["ok"], problems=len(report["problems"]))
+    return report
+
+
+# ---------------------------------------------------------------------- keys
+
+def keys_status(*, config: str | None = None, cfg: Config | None = None) -> dict:
+    """Every key by name, where it is set and whether it works.  Never a value."""
+    return {"keys": keys_mod.status(load_cfg(config, cfg))}
 
 
 # -------------------------------------------------------------------- config
@@ -429,5 +455,6 @@ def config_schema() -> dict:
 
 __all__ = [
     "ask", "attribution", "attribution_for", "config_schema", "config_show", "doctor", "ensure_kiwix",
-    "require_kiwix", "search", "status", "zim_check_update", "zim_list",
+    "health", "keys_status", "require_kiwix", "search", "status", "zim_check_update",
+    "zim_list", "zim_update", "zim_verify",
 ]

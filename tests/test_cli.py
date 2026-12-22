@@ -70,20 +70,6 @@ def test_ask_without_sources_exits_3(config_file, monkeypatch, capsys):
     assert "no sources found" in capsys.readouterr().err
 
 
-def test_uncited_answer_warns_but_still_exits_0(config_file, monkeypatch, capsys):
-    stub_retrieve(monkeypatch)
-    stub_answer(monkeypatch, text="It was 1932.", uncited=True)
-    assert cli.main(["ask", "q"]) == EXIT_OK
-    assert "WARNING" in capsys.readouterr().out
-
-
-def test_uncited_answer_exits_4_under_strict(config_file, monkeypatch, capsys):
-    stub_retrieve(monkeypatch)
-    stub_answer(monkeypatch, text="It was 1932.", uncited=True)
-    assert cli.main(["ask", "q", "--strict"]) == EXIT_CITATION
-    assert "strict mode" in capsys.readouterr().err
-
-
 def test_cited_answer_passes_strict(config_file, monkeypatch):
     stub_retrieve(monkeypatch)
     stub_answer(monkeypatch)

@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from fake_kiwix import zim_bytes
 
 from infoforge import api, cli, kiwix
 
@@ -50,6 +51,11 @@ class FakeKiwix(BaseHTTPRequestHandler):
         elif url.path == "/search":
             assert parse_qs(url.query)["books.name"] == ["book"]
             self._send(RSS, "application/xml")
+        elif url.path == "/random":
+            self.send_response(302)
+            self.send_header("Location", "/content/book/Emu_War")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         elif url.path == "/raw/book/content/Emu_War":
             self._send(ARTICLE)
         else:
@@ -89,7 +95,7 @@ def stack(tmp_path, monkeypatch):
 
     zim_dir = tmp_path / "zims"
     zim_dir.mkdir()
-    (zim_dir / "book.zim").write_bytes(b"x")
+    (zim_dir / "book.zim").write_bytes(zim_bytes())
     for name, value in {
         "INFOFORGE_CONFIG": str(tmp_path / "no-such-file.yaml"),
         "INFOFORGE_MODEL_ID": "byo-model",

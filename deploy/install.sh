@@ -182,11 +182,17 @@ legacy_retire_container() {
 
 MODE=install
 PULL=0
+EXTRA_UNITS=()
+ALL_EXTRA_UNITS=(infoforge-web.service infoforge-health.timer infoforge-health.service
+                 infoforge-update.timer infoforge-update.service)
 MIGRATE_LEGACY=0
 for arg in "$@"; do
     case "$arg" in
         --uninstall)         MODE=uninstall ;;
         --pull)              PULL=1 ;;
+        --with-web)          EXTRA_UNITS+=(infoforge-web.service) ;;
+        --with-health)       EXTRA_UNITS+=(infoforge-health.service infoforge-health.timer) ;;
+        --with-update)       EXTRA_UNITS+=(infoforge-update.service infoforge-update.timer) ;;
         --migrate-localwiki) MIGRATE_LEGACY=1 ;;
         -h|--help)           usage; exit 0 ;;
         *) die "unknown option: $arg (try --help)" ;;
@@ -197,6 +203,13 @@ done
 if [ "$MODE" = uninstall ]; then
     need systemctl "This installer wires a systemd --user unit."
     say "Removing the systemd --user unit"
+    for unit in "${ALL_EXTRA_UNITS[@]}"; do
+        if [ -e "$UNIT_DIR/$unit" ]; then
+            systemctl --user disable --now "$unit" 2>/dev/null || true
+            rm -f "$UNIT_DIR/$unit"
+            info "removed $UNIT_DIR/$unit"
+        fi
+    done
     if [ -e "$UNIT_DIR/$UNIT_NAME" ]; then
         systemctl --user disable --now "$UNIT_NAME" 2>/dev/null \
             && info "stopped and disabled $UNIT_NAME" \
@@ -298,6 +311,11 @@ systemctl --user daemon-reload
 systemctl --user enable "$UNIT_NAME"
 info "enabled (WantedBy=default.target)"
 
+for unit in "${EXTRA_UNITS[@]}"; do
+    install -m 644 "$REPO_ROOT/deploy/$unit" "$UNIT_DIR/$unit"
+    info "installed $UNIT_DIR/$unit"
+done
+
 # ------------------------------------------------------------------ 4. start
 if [ "$MIGRATE_LEGACY" -eq 1 ]; then
     say "Optional: retiring the predecessor's container (--migrate-localwiki)"
@@ -306,6 +324,19 @@ fi
 
 say "Starting InfoForge"
 "$BIN" serve start
+
+if [ "${#EXTRA_UNITS[@]}" -gt 0 ]; then
+    say "Optional units"
+    systemctl --user daemon-reload
+    for unit in "${EXTRA_UNITS[@]}"; do
+        case "$unit" in
+            infoforge-web.service|*.timer)
+                systemctl --user enable "$unit"
+                systemctl --user restart "$unit"
+                info "$unit is on" ;;
+        esac
+    done
+fi
 
 say "Health check (infoforge doctor)"
 doctor_status=0

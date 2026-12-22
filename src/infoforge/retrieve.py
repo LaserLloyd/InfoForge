@@ -30,8 +30,26 @@ from dataclasses import dataclass
 import requests
 
 from .config import Config
-from .extract import smart_truncate, strip_html
-from .kiwix import Hit, content_url, fetch_article, search, suggest
+from .extract import (
+    article_html,
+    best_window,
+    excerpt,
+    page_title,
+    prose,
+    smart_truncate,
+    stem,
+    strip_html,
+)
+from .kiwix import (
+    Hit,
+    SearchFailedError,
+    books,
+    content_url,
+    fetch_page,
+    lookup_title,
+    search,
+    suggest,
+)
 from .logging_ import warn
 
 # Stopwords + question words.  kiwix ANDs every term, so "What is the capital
@@ -71,8 +89,36 @@ _NUM_WORDS = (
 _NUM_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
              "eighty", "ninety")
 
-MAX_TITLE_PHRASES = 12
-MAX_SUGGEST_HITS = 3
+MAX_TITLE_PHRASES = 16
+MAX_SUGGEST_HITS = 5
+
+# Verbs that questions are asked with.  They stay in the full-text query and in
+# the passage search (they locate the answer) but they are not what the question
+# is *about*: "Who invented the telephone?" is about the telephone, and an
+# article titled "Invented" is not a source for it.
+_QUESTION_VERBS = frozenset("""
+born build built buried come compose composed composes develop developed develops
+did die died dies differ directed discover discovered discovers does eat eats end
+ended ends explain explained fall falls fell fight find fly flies form formed forms
+found founded founder get give grow happen have invent invented invents kill killed
+lead leave live lived lives look mean meaning means move need paint painted paints
+play played plays run runs signed sink sinks sank speak spoken start started starts
+use used uses work worked works
+""".split())
+
+# Verbs so general that a passage holding one says nothing ("how do vaccines
+# work" is not answered by "Work Groups").
+_EMPTY_VERBS = frozenset("do does get have look mean means use used uses work works".split())
+
+# "how many moons", "how tall is": the measure asked for, not the subject.
+_HOW_MEASURE = frozenset("""
+big cold deep far fast heavy high hot large long many much often old small strong
+tall wide
+""".split())
+
+# Words that sit inside titles: "Speed of light", "Pride and Prejudice".
+_TITLE_LINKS = frozenset("a an and at by for in of on the to".split())
+MAX_SPAN_WORDS = 6
 
 
 @dataclass
@@ -83,6 +129,7 @@ class Source:
     url: str
     text: str
     score: float = 0.0
+    excerpt: str = ""      # the passage closest to the question
 
 
 # ------------------------------------------------------------------ keywords
@@ -99,6 +146,27 @@ def keyword_query(question: str) -> str:
         if t.lower() not in _STOPWORDS and t.lower() not in _WEAK_VERBS
     ]
     return " ".join(keywords) if keywords else question.strip()
+
+
+def _is_subject(tokens: list[str], i: int) -> bool:
+    """Is token ``i`` what the question is about (not a question verb or measure)?"""
+    low = tokens[i].lower()
+    if low in _STOPWORDS or low in _WEAK_VERBS:
+        return False
+    if i > 0 and tokens[i][:1].isupper():
+        return True   # capitalised inside the question: part of a name
+    if i > 0 and low in _HOW_MEASURE and tokens[i - 1].lower() == "how":
+        return False
+    if i > 0 and low == "year" and tokens[i - 1].lower() in ("what", "which"):
+        return False
+    return low not in _QUESTION_VERBS
+
+
+def subject_words(question: str) -> list[str]:
+    """The words a question is about, or all its keywords when none stand out."""
+    tokens = _TOKEN_RE.findall(question)
+    words = [t for i, t in enumerate(tokens) if _is_subject(tokens, i)]
+    return words or keyword_query(question).split()
 
 
 def number_to_words(n: int) -> str:
@@ -133,7 +201,10 @@ def title_phrases(question: str, keywords: str) -> list[str]:
        "Solar System"); single-word runs are too noisy to be worth an HTTP call
        and full-text handles lone distinctive words well.
     2. spelled-out numbers ("1984" -> "Nineteen Eighty Four").
-    3. contiguous sub-phrases of the keyword query, longest first.
+    3. spans of the question as written, small words included ("speed of light",
+       "Great Wall of China"): that is how titles are spelled.
+    4. contiguous sub-phrases of the keyword query, longest first; a question
+       verb is never a title on its own.
     """
     tokens = _TOKEN_RE.findall(question)
     lows = [t.lower() for t in tokens]
@@ -156,10 +227,26 @@ def title_phrases(question: str, keywords: str) -> list[str]:
             if " " in words:
                 phrases.append(" ".join(w.capitalize() for w in words.split()))
 
+    subject = [_is_subject(tokens, i) for i in range(len(tokens))]
+    spans = []
+    for i in range(len(tokens)):
+        for j in range(i + 2, min(len(tokens), i + MAX_SPAN_WORDS)):
+            inner = lows[i + 1:j]
+            if (subject[i] and subject[j] and any(w in _TITLE_LINKS for w in inner)
+                    and all(subject[k] or lows[k] in _TITLE_LINKS
+                            for k in range(i + 1, j))):
+                spans.append((j - i, " ".join(tokens[i:j + 1])))
+    spans.sort(key=lambda s: -s[0])
+    phrases.extend(text for _, text in spans)
+
+    lone_verbs = {t.lower() for t, ok in zip(tokens, subject) if not ok}
+    if all(w.lower() in lone_verbs for w in keywords.split()):
+        lone_verbs = set()   # nothing but verbs: better a guess than no lookup
     kw = keywords.split()
     for size in range(len(kw), 0, -1):
         for i in range(len(kw) - size + 1):
-            phrases.append(" ".join(kw[i:i + size]))
+            if size > 1 or kw[i].lower() not in lone_verbs:
+                phrases.append(" ".join(kw[i:i + size]))
 
     seen: set[str] = set()
     out: list[str] = []
@@ -197,6 +284,9 @@ _SCORE_SNIPPET_TERM = 1.0   # ... present in the search snippet
 _SCORE_EXACT_PHRASE = 6.0   # the title *is* a title-phrase from the question
 _SCORE_PHRASE_IN_TITLE = 2.5  # a title-phrase appears inside the title
 _SCORE_SUGGEST = 7.0        # /suggest resolved this title exactly
+_SCORE_PASSAGE = 8.0        # the question's words stand together in the text
+_COST_EXTRA_WORD = 0.7      # a title word the question does not mention
+_MAX_EXTRA_WORDS = 5
 
 
 def _terms(keywords: str) -> list[str]:
@@ -211,36 +301,61 @@ def _terms(keywords: str) -> list[str]:
     return out
 
 
-def score_hit(hit: Hit, keywords: str, phrases: list[str]) -> float:
-    """Lexical relevance score for one candidate (higher is better)."""
-    terms = _terms(keywords)
+def _coverage(phrase: str, terms: list[str]) -> float:
+    """The share of the question's subject that ``phrase`` names, 0.0 to 1.0."""
+    if not terms:
+        return 1.0
+    stems = {stem(w) for w in _TITLE_WORD_RE.findall(phrase.lower())}
+    return sum(1 for t in terms if stem(t) in stems) / len(terms)
+
+
+def score_hit(hit: Hit, keywords: str, phrases: list[str],
+              subject: list[str] | None = None) -> float:
+    """Lexical relevance score for one candidate (higher is better).
+
+    A title is worth as much as the part of the question it names: for "What is
+    the speed of light?" the article "Speed of light" earns the whole exact-title
+    bonus and "Light" half of it.
+    """
+    subject = _terms(" ".join(subject)) if subject is not None else _terms(keywords)
     title_low = hit.title.lower()
     snippet_low = hit.snippet.lower()
     title_words = set(_TITLE_WORD_RE.findall(title_low))
+    title_stems = {stem(w) for w in title_words}
 
     score = 0.0
-    for term in terms:
-        if term in title_words:
-            score += _SCORE_TITLE_TERM
+    for term in _terms(keywords):
+        weight = 1.0 if term in subject else 0.4
+        if term in title_words or stem(term) in title_stems:
+            score += _SCORE_TITLE_TERM * weight
         elif term in title_low:
-            # substring-only match (plurals, hyphenation) is worth less
-            score += _SCORE_TITLE_TERM / 2
+            # substring-only match (compounds) is worth less
+            score += _SCORE_TITLE_TERM / 2 * weight
         if snippet_low and term in snippet_low:
-            score += _SCORE_SNIPPET_TERM
+            score += _SCORE_SNIPPET_TERM * weight
 
     for phrase in phrases:
         low = phrase.lower()
         if not low:
             continue
         if title_low == low:
-            score += _SCORE_EXACT_PHRASE
+            score += _SCORE_EXACT_PHRASE * (0.3 + 0.7 * _coverage(phrase, subject))
             break
-        if low in title_low:
+        if f" {low} " in f" {title_low} ":
             score += _SCORE_PHRASE_IN_TITLE
             break
 
     if hit.from_suggest:
-        score += _SCORE_SUGGEST
+        matched = hit.phrase or hit.title
+        numeric = any(ch.isdigit() for ch in " ".join(subject))
+        coverage = 1.0 if numeric and not _coverage(matched, subject) \
+            else _coverage(matched, subject)
+        score += _SCORE_SUGGEST * (0.2 + 0.8 * coverage)
+    else:
+        known = {stem(w) for w in _TITLE_WORD_RE.findall(keywords.lower())}
+        extra = [w for w in title_words
+                 if w not in _STOPWORDS and stem(w) not in known]
+        score -= _COST_EXTRA_WORD * min(len(extra), _MAX_EXTRA_WORDS)
 
     for pattern, cost, _label in _PENALTIES:
         if pattern.search(hit.title):
@@ -250,7 +365,7 @@ def score_hit(hit: Hit, keywords: str, phrases: list[str]) -> float:
 
 
 def rank_hits(hits: list[Hit], keywords: str, phrases: list[str],
-              limit: int) -> list[Hit]:
+              limit: int, subject: list[str] | None = None) -> list[Hit]:
     """Score, dedupe by content path and take the best ``limit`` hits.
 
     The sort is stable on the incoming order, so kiwix's own relevance
@@ -265,12 +380,13 @@ def rank_hits(hits: list[Hit], keywords: str, phrases: list[str],
             # Same article reached two ways: keep the suggest provenance (it
             # is the stronger signal) but keep any snippet we already have.
             existing.from_suggest = True
+            existing.phrase = hit.phrase
             if not existing.snippet:
                 existing.snippet = hit.snippet
 
     ordered = list(deduped.values())
     for hit in ordered:
-        hit.score = score_hit(hit, keywords, phrases)
+        hit.score = score_hit(hit, keywords, phrases, subject)
     ordered.sort(key=lambda h: -h.score)
     return ordered[:limit]
 
@@ -278,8 +394,14 @@ def rank_hits(hits: list[Hit], keywords: str, phrases: list[str],
 # ----------------------------------------------------------------- the search
 
 def gather_hits(cfg: Config, question: str,
-                session: requests.Session | None = None) -> list[Hit]:
-    """Every candidate from every enabled ZIM, unranked."""
+                session: requests.Session | None = None,
+                errors: list[str] | None = None) -> list[Hit]:
+    """Every candidate from every enabled ZIM, unranked.
+
+    Lookups that *failed* add their reason to ``errors``; an empty result with
+    no errors means the library was searched and has nothing.
+    """
+    errors = errors if errors is not None else []
     keywords = keyword_query(question)
     phrases = title_phrases(question, keywords)
     hits: list[Hit] = []
@@ -290,72 +412,131 @@ def gather_hits(cfg: Config, question: str,
         # 1. exact-title lookups first.
         found = 0
         for phrase in phrases:
-            hit = suggest(cfg, book, phrase, session=session)
+            hit = (lookup_title(cfg, book, phrase, session=session, errors=errors)
+                   or suggest(cfg, book, phrase, session=session, errors=errors))
             if hit:
+                hit.phrase = phrase
                 hits.append(hit)
                 found += 1
                 if found >= MAX_SUGGEST_HITS:
                     break
 
         # 2. full-text over the reduced keyword query.
-        pool = search(cfg, book, keywords, cfg.search_pool, session=session)
+        pool = search(cfg, book, keywords, cfg.search_pool, session=session, errors=errors)
 
         # 3. progressive fallback: too few hits usually means the AND was too
         #    narrow, so retry with the 2-3 most distinctive keywords
         #    (capitalized and long beats short and generic).
         if len(pool) < 2:
             ranked_words = sorted(
-                keywords.split(), key=lambda w: (w[:1].isupper(), len(w)), reverse=True
+                subject_words(question), key=lambda w: (w[:1].isupper(), len(w)),
+                reverse=True
             )
             tight = " ".join(ranked_words[:3])
             if tight and tight != keywords:
-                pool = search(cfg, book, tight, cfg.search_pool, session=session) or pool
+                pool = search(cfg, book, tight, cfg.search_pool, session=session,
+                              errors=errors) or pool
 
         hits.extend(pool)
 
     return hits
 
 
+def _explain_nothing(cfg: Config, hits: list[Hit], errors: list[str],
+                     session: requests.Session | None) -> None:
+    """Raise unless "nothing found" is a fact about the library.
+
+    Every one of these used to come back as "no sources found", which callers
+    are told to report as a real answer.
+    """
+    if errors:
+        raise SearchFailedError(
+            "the offline library could not be searched properly: "
+            + "; ".join(dict.fromkeys(errors))
+            + "\n  This says nothing about whether it covers the topic. "
+              "Run `infoforge doctor`.")
+    if hits:
+        raise SearchFailedError(
+            f"{len(hits)} article(s) matched but none could be opened, so there is "
+            "nothing to read from.\n  Run `infoforge doctor`.")
+    if not cfg.enabled_zims:
+        raise SearchFailedError("no archive is enabled in the config's zims: list",
+                                code="kiwix_no_zims")
+    served = {b.name: b for b in books(cfg, session=session) or []}
+    if not served:
+        return   # an older or proxied kiwix-serve without a catalog: cannot tell
+    for zim in cfg.enabled_zims:
+        book = served.get(zim.books_name)
+        if book is None:
+            raise SearchFailedError(
+                f"kiwix-serve is not serving {zim.file}\n"
+                "  Run `infoforge serve recreate`, then `infoforge doctor`.")
+        if book.articles == 0:
+            raise SearchFailedError(f"the archive {zim.file} holds no articles")
+        if book.fulltext is False:
+            raise SearchFailedError(
+                f"the archive {zim.file} has no full-text index, so only exact "
+                "article titles can be found in it")
+
+
 def retrieve(cfg: Config, question: str, max_articles: int | None = None,
              session: requests.Session | None = None) -> list[Source]:
-    """Full retrieval: search, rank, fetch, clean, truncate.
+    """Full retrieval: search, rank, fetch, rerank on the text, truncate.
 
-    Fetching walks further down the ranked list than ``max_articles`` so that
-    unfetchable pages and disambiguation stubs can be skipped without leaving
-    the LLM short of sources.
+    The best titles are opened, not just listed: an article in which the
+    question's words stand together in one passage beats one that only shares a
+    title word.  Redirects are resolved, so one article never fills two places
+    and every source carries its real title.
+
+    An empty list means the library was searched and has nothing; a library
+    that could not be searched raises :class:`~infoforge.kiwix.SearchFailedError`.
     """
     want = max_articles or cfg.max_articles
     keywords = keyword_query(question)
     phrases = title_phrases(question, keywords)
+    subject = subject_words(question)
+    errors: list[str] = []
 
-    hits = gather_hits(cfg, question, session=session)
-    # Rank a deeper slice than we need: some of it will be dropped below.
-    ranked = rank_hits(hits, keywords, phrases, max(want * 2, want + 3))
+    hits = gather_hits(cfg, question, session=session, errors=errors)
+    ranked = rank_hits(hits, keywords, phrases, max(want * 2, want + 4), subject)
+    aim = " ".join(w for w in keywords.split() if w.lower() not in _EMPTY_VERBS) or keywords
 
-    sources: list[Source] = []
+    opened: list[tuple[float, int, Hit, str, str]] = []
+    stubs: list[tuple[float, int, Hit, str, str]] = []
+    seen: dict[str, int] = {}
     for index, hit in enumerate(ranked):
-        if len(sources) >= want:
-            break
-        raw = fetch_article(cfg, hit.url, session=session)
-        if raw is None:
+        page = fetch_page(cfg, hit.url, session=session)
+        if page is None:
             continue
-        text = strip_html(raw)
+        text = strip_html(article_html(page.html))
         if not text:
             continue
-        # A disambiguation page ("X may refer to ...") grounds nothing.  Skip
-        # it only while an alternative exists — either one already collected or
-        # one still to come; the last candidate standing is better than
-        # answering with no sources at all.
-        has_alternative = bool(sources) or index < len(ranked) - 1
-        if _DISAMBIG_BODY.search(text[:400]) and has_alternative:
-            warn(f"skipping disambiguation page: {hit.title}")
+        real = Hit(url=page.url, title=hit.title)
+        if real.key != hit.key or hit.from_suggest:
+            real.title = page_title(page.html) or hit.title
+        if real.key in seen:
             continue
-        sources.append(
-            Source(
-                title=hit.title,
-                url=content_url(cfg, hit.url),
-                text=smart_truncate(text, cfg.max_chars, keywords),
-                score=hit.score,
-            )
+        seen[real.key] = index
+        _, share = best_window(text, aim.split(), 400)
+        row = (hit.score + _SCORE_PASSAGE * share, index, real, text, page.html)
+        # A disambiguation page ("X may refer to ...") grounds nothing: used
+        # only when there is no real article at all.
+        (stubs if _DISAMBIG_BODY.search(text[:400]) else opened).append(row)
+
+    if not opened and not stubs:
+        _explain_nothing(cfg, hits, errors, session)
+        return []
+    if errors:
+        warn("part of the search failed, so better articles may be missing: "
+             + "; ".join(dict.fromkeys(errors)))
+    best = sorted(opened, key=lambda r: (-r[0], r[1])) or stubs[:1]
+    return [
+        Source(
+            title=hit.title,
+            url=content_url(cfg, hit.url),
+            text=smart_truncate(text, cfg.max_chars, aim),
+            score=round(score, 2),
+            excerpt=excerpt(prose(markup), aim),
         )
-    return sources
+        for score, _, hit, text, markup in best[:want]
+    ]

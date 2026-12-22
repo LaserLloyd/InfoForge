@@ -165,12 +165,14 @@ class StubSession:
         self.articles = articles
         self.suggest_payload = suggest_payload or []
 
-    def get(self, url, params=None, timeout=None, headers=None):
+    def get(self, url, params=None, timeout=None, headers=None, allow_redirects=True):
         from conftest import FakeResponse, search_xml
         if "/suggest" in url:
             return FakeResponse(200, json_data=self.suggest_payload)
         if "/search" in url:
             return FakeResponse(200, search_xml(*self.search_hits))
+        if "/catalog/" in url:
+            return FakeResponse(404)
         for path, body in self.articles.items():
             if url.endswith(path):
                 return FakeResponse(200, body)

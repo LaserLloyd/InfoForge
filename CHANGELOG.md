@@ -5,9 +5,44 @@ versions follow [Semantic Versioning](https://semver.org/). Exit codes and the
 `reason` strings of `ask --json` are a stable contract and have not changed
 since 2.0.0.
 
-## [Unreleased]
+## [2.3.0] - 2026-12-22
+
+### Changed
+- **An answer that cites none of its sources is refused** (exit 4, `uncited`) without
+  `--strict` too. `--allow-uncited` (API: `strict=False`) accepts it with the old warning;
+  `--strict` stays accepted.
+- **A library that could not be searched is no longer reported as "no sources found"**
+  (exit 3, which callers are told to treat as a real answer). A search error, an archive
+  kiwix-serve does not serve, an empty or unindexed archive, or matches that cannot be
+  opened are now `search_failed` (exit 2).
+- Retrieval finds the right article far more often. Titles are looked up directly and as
+  they are written ("Speed of light"), question verbs and symbols no longer match titles
+  ("Invented", ".work"), redirects are followed to the article and counted once, and the
+  text of the best candidates decides the order.
+- A source counts as cited by its number too (`[2]`), and a one-word title only as a whole,
+  capitalised word: "party" no longer cites "Art".
+- `ask` without a reachable model prints the passages that match, marked as quotes.
+- `doctor` opens random articles and searches for them instead of asking for the word
+  "water", and shows each archive's size and date.
+- `serve recreate` pulls a missing image before it removes the running container.
+
+### Added
+- `infoforge web`: a reader page for phone and desktop.
+- `infoforge zim update --go`: download, verify, switch, and roll back an archive that does
+  not answer. `infoforge zim verify` reads an archive against its own checksum.
+- `infoforge health` (`--quiet`, `--fix`) with optional systemd timers, and
+  `deploy/install.sh --with-web --with-health --with-update`.
+- `infoforge keys`: list, set, test and remove keys by name; `api_key_file` reads one from
+  a managed file. Error codes `key_missing` and `key_rejected` say which key and where.
+- `ask --max-wait`; `excerpt` on every source and `unsupported_numbers` in `ask --json`
+  (figures in the answer that stand in none of the sources).
+- Settings `api_key_file`, `corpus_max_age_days`, `web_bind`, `web_port`, `web_hosts`.
 
 ### Fixed
+- `zim check-update` never matched a flavoured Wikipedia archive (`..._nopic`), and called an
+  archive without a date in its name up to date. It reads the date from kiwix-serve now and
+  says when it cannot tell.
+- A truncated archive is reported by `doctor`.
 - `doctor` failed to flag a model the server does not serve: when the endpoint lists several
   models and `model_id` is not among them, the `llm` row now FAILS (every `ask` would be
   rejected). With a single listed model (a single-model server may ignore the name) it stays a

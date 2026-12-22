@@ -23,14 +23,16 @@ See [errors.md](errors.md) for the full table; in short: 0 ok, 1 doctor found a 
 Answer a question from local zim sources.
 
 ```text
-infoforge ask question [question ...] [--json] [--strict] [--max-articles N]
+infoforge ask question [question ...] [--json] [--strict] [--allow-uncited] [--max-wait SECONDS] [--max-articles N]
 ```
 
 | Argument | Meaning | Default |
 |---|---|---|
 | `question` | the question; anything that is not an ask flag is part of it (use -- to be explicit) |  |
 | `--json` | machine-readable output |  |
-| `--strict` | exit 4 if the answer cites none of the sources (exit 6, not-in-sources, applies with or without it) |  |
+| `--strict` | the default since 2.3: exit 4 if the answer cites none of the sources (accepted for older scripts) |  |
+| `--allow-uncited` | exit 0, with a warning, for an answer that cites no source |  |
+| `--max-wait` `SECONDS` | longest wait for a busy model before giving up (default: hold_wait_s, 300) |  |
 | `--max-articles` `N` | override max_articles from the config |  |
 
 ## `infoforge search`
@@ -99,13 +101,58 @@ infoforge support-bundle
 Zim registry.
 
 ```text
-infoforge zim {list|check-update} [--json]
+infoforge zim {list|check-update|update|verify} [--go] [--file NAME] [--keep-previous] [--quiet] [--json]
 ```
 
 | Argument | Meaning | Default |
 |---|---|---|
-| `action` (`list` \| `check-update`) |  |  |
+| `action` (`list` \| `check-update` \| `update` \| `verify`) | update: replace an archive with the newest dump (needs --go); verify: read the archives in full against their checksum |  |
+| `--go` | update: really download and switch (a dump can be 50 GB) |  |
+| `--file` `NAME` | update: only this archive |  |
+| `--keep-previous` | update: keep the old archive as <name>.previous |  |
+| `--quiet` | update: print nothing when there is nothing newer |  |
 | `--json` | machine-readable output |  |
+
+## `infoforge health`
+
+Does the library answer? one line, for a timer.
+
+```text
+infoforge health [--quiet] [--fix] [--json]
+```
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `--quiet` | print nothing when healthy |  |
+| `--fix` | start or recreate a stopped or stale kiwix container |  |
+| `--json` | machine-readable output |  |
+
+## `infoforge keys`
+
+List, set, test or remove the keys (never shown).
+
+```text
+infoforge keys {list|set|test|remove} name [--json]
+```
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `action` (`list` \| `set` \| `test` \| `remove`) |  | `list` |
+| `name` | llm (the default), fallback-1, ... |  |
+| `--json` | machine-readable (list and test) |  |
+
+## `infoforge web`
+
+Ask and read in a browser.
+
+```text
+infoforge web [--port N] [--bind ADDRESS]
+```
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `--port` `N` | default: web_port (8091) |  |
+| `--bind` `ADDRESS` | default: web_bind (127.0.0.1) |  |
 
 ## `infoforge config`
 

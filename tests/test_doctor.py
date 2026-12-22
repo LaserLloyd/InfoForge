@@ -9,7 +9,7 @@ import pytest
 import requests
 from conftest import FakeResponse
 
-from infoforge import doctor, kiwix
+from infoforge import corpus, doctor, kiwix
 from infoforge.config import Config, Endpoint
 
 CONFIG = """
@@ -19,6 +19,9 @@ zim_dir: {zim_dir}
 zims:
   - file: wikipedia_en_x.zim
 """
+
+
+CFG = Config(model_id="m", base_url="http://h/v1")
 
 
 class Net:
@@ -58,6 +61,10 @@ def healthy(monkeypatch):
     monkeypatch.setattr(kiwix, "_serving_files",
                         lambda name=kiwix.CONTAINER_NAME: ["wikipedia_en_x.zim"])
     monkeypatch.setattr(kiwix, "is_up", lambda cfg, session=None, timeout=5: True)
+    monkeypatch.setattr(kiwix, "books", lambda cfg, session=None: [
+        kiwix.Book("wikipedia_en_x", date="2026-06-17", articles=1234)])
+    monkeypatch.setattr(corpus, "probe", lambda *a, **k: "")
+    monkeypatch.setattr(corpus, "check_file", lambda path: "")
     monkeypatch.setattr(kiwix, "search", lambda *a, **k: [object(), object()])
 
 
@@ -70,10 +77,23 @@ def test_everything_healthy(config_path, healthy):
     assert report.ok
     r = rows(report)
     assert r["container"].detail == "infoforge-kiwix: running, serving wikipedia_en_x.zim"
-    assert "2 hit(s)" in r["search"].detail
+    assert "finds them" in r["search"].detail
+    assert "1,234 articles, made 2026-06-17" in r["archive"].detail
     assert "model listed" in r["llm primary"].detail
     assert "all checks passed" in report.render()
     assert report.to_dict()["ok"] is True and "error" not in report.to_dict()
+
+
+def test_a_damaged_unserved_or_old_archive_shows(config_path, healthy, monkeypatch):
+    monkeypatch.setattr(corpus, "check_file", lambda path: "is incomplete")
+    monkeypatch.setattr(kiwix, "books", lambda cfg, session=None: [
+        kiwix.Book("wikipedia_en_x", date="2020-01-01", articles=5)])
+    r = rows(doctor.run(str(config_path), session=Net()))
+    assert not r["zims"].ok and "is incomplete" in r["zims"].detail
+    assert r["archive"].ok and "WARNING" in r["archive"].detail
+    monkeypatch.setattr(kiwix, "books", lambda cfg, session=None: [kiwix.Book("other")])
+    r = rows(doctor.run(str(config_path), session=Net()))
+    assert not r["archive"].ok and "is not serving" in r["archive"].detail
 
 
 def test_failing_report_carries_the_doctor_failed_error(config_path, healthy):
@@ -114,9 +134,9 @@ def test_model_missing_from_a_multi_model_server_fails(config_path, healthy):
 
 def test_llm_probe_sends_the_bearer_token_only_when_configured():
     session = Net()
-    doctor._check_llm(doctor.Report(), "x", Endpoint("m", "http://h/v1", "sk-1"), 5, session)
+    doctor._check_llm(doctor.Report(), CFG, "x", Endpoint("m", "http://h/v1", "sk-1"), 5, session)
     assert session.calls[-1][1] == {"Authorization": "Bearer sk-1"}
-    doctor._check_llm(doctor.Report(), "x", Endpoint("m", "http://h/v1"), 5, session)
+    doctor._check_llm(doctor.Report(), CFG, "x", Endpoint("m", "http://h/v1"), 5, session)
     assert session.calls[-1][1] == {}
 
 
@@ -125,7 +145,7 @@ def test_llm_non_json_models_body_is_fine():
         def get(self, *a, **k):
             return FakeResponse(200)  # .json() raises ValueError
     report = doctor.Report()
-    doctor._check_llm(report, "x", Endpoint("m", "http://h/v1"), 5, Odd())
+    doctor._check_llm(report, CFG, "x", Endpoint("m", "http://h/v1"), 5, Odd())
     assert report.ok and "model listed" not in report.checks[0].detail
 
 
@@ -157,7 +177,7 @@ def test_no_enabled_zims_skips_the_search_probe(tmp_path, healthy):
 
 def test_kiwix_down_and_no_hits(config_path, healthy, monkeypatch):
     monkeypatch.setattr(kiwix, "is_up", lambda cfg, session=None, timeout=5: False)
-    monkeypatch.setattr(kiwix, "search", lambda *a, **k: [])
+    monkeypatch.setattr(corpus, "probe", lambda *a, **k: "no answer")
     r = rows(doctor.run(str(config_path), session=Net()))
     assert not r["kiwix http"].ok and not r["search"].ok
 

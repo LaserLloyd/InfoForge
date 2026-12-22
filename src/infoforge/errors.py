@@ -105,6 +105,12 @@ _ROWS = (
           "kiwix-serve does not answer at {detail}.",
           "Start it with `infoforge serve start`, or point kiwix_url at a running "
           "kiwix-serve and avoid `serve`."),
+    _spec("search_failed", EXIT_CONFIG,
+          "The library could not be searched (an error from kiwix-serve, an archive it "
+          "does not serve, or an empty archive). Not the same as `no_sources`.",
+          "The offline library could not be searched: {detail}",
+          "Run `infoforge doctor`. This says nothing about whether the library covers "
+          "the topic."),
     _spec("kiwix_no_zims", EXIT_CONFIG,
           "No enabled ZIM from the zims: list exists in zim_dir.",
           "No enabled .zim files found in {detail}.",
@@ -128,6 +134,20 @@ _ROWS = (
           "identically on every endpoint).",
           "{detail}",
           "Check model_id, base_url and api_key against what the server serves."),
+    _spec("key_missing", EXIT_CONFIG,
+          "The LLM server needs a key and none is set.",
+          "{detail}",
+          "Run `infoforge keys` to see which key and where it is set, then "
+          "`infoforge keys set llm`."),
+    _spec("key_rejected", EXIT_CONFIG,
+          "The LLM server refused the key (HTTP 401 or 403).",
+          "{detail}",
+          "Run `infoforge keys` to see where the key is set, replace it with "
+          "`infoforge keys set llm`, then `infoforge keys test`."),
+    _spec("update_failed", EXIT_CONFIG,
+          "`infoforge zim update` stopped. The archive in use was kept or put back.",
+          "{detail}",
+          "Read the message; run the command again to continue an interrupted download."),
     _spec("zimify_failed", EXIT_CONFIG,
           "`infoforge zimify` could not prepare or build the archive.",
           "{detail}",
@@ -138,8 +158,9 @@ _ROWS = (
           "Try fewer/plainer keywords, or run `infoforge doctor` to confirm the "
           "ZIM is being served."),
     _spec("uncited", EXIT_CITATION,
-          "`--strict`: the answer cited none of the sources it was given.",
-          "Strict mode: the answer cited no sources.",
+          "The answer cited none of the sources it was given, so it is refused "
+          "(`--allow-uncited` accepts it).",
+          "The answer cited no sources, so it is not presented as an answer.",
           "Treat the answer as ungrounded; retry, raise max_chars or use a "
           "stronger model."),
     _spec("llm_unreachable", EXIT_LLM,

@@ -30,6 +30,7 @@ SOURCES = [
 @pytest.fixture
 def up(monkeypatch):
     calls = []
+    monkeypatch.setattr(kiwix, "books", lambda cfg, session=None: None)
 
     def is_up(cfg, session=None, timeout=5):
         calls.append(timeout)
@@ -88,7 +89,8 @@ def test_search_returns_the_documented_shape(cfg, up, stub):
     result = api.search("  emu war ", cfg=cfg)
     assert list(result) == ["query", "sources"]
     assert result["query"] == "emu war"
-    assert list(result["sources"][0]) == ["title", "url", "score", "chars"]
+    assert list(result["sources"][0]) == ["title", "url", "score", "chars",
+                                          "excerpt"]
     with_text = api.search("emu war", cfg=cfg, text=True)
     assert with_text["sources"][0]["text"] == "1932 operation."
 
@@ -216,9 +218,9 @@ def test_ask_every_outcome_is_an_envelope(cfg, up, stub, monkeypatch):
     assert out["sources"]
 
     fake_answer(monkeypatch, text="It was 1932.", cited=())
-    out = api.ask("q", cfg=cfg, ensure=False, strict=True)
+    out = api.ask("q", cfg=cfg, ensure=False)
     assert (out["exit_code"], out["reason"], out["error"]["code"]) == (4, "uncited", "uncited")
-    assert api.ask("q", cfg=cfg, ensure=False)["exit_code"] == 0  # not strict
+    assert api.ask("q", cfg=cfg, ensure=False, strict=False)["exit_code"] == 0
 
     def boom(*a, **k):
         raise LLMUnreachableError("all down")
@@ -300,9 +302,14 @@ def test_zim_list_marks_missing_and_unregistered(cfg):
     assert rows["extra.zim"]["name"] == "(not in config)"
 
 
-CATALOG_XML = ("<feed xmlns='http://www.w3.org/2005/Atom'>"
-               "<entry><name>wikipedia_en_all_nopic_2026-09</name></entry>"
-               "<entry><name>wikipedia_en_all_nopic_2025-01</name></entry></feed>")
+def releases(*names):
+    return "<feed>" + "".join(
+        f"<entry><link rel='http://opds-spec.org/acquisition/open-access' "
+        f"href='https://download.kiwix.org/zim/{n}.zim.meta4' length='9'/></entry>"
+        for n in names) + "</feed>"
+
+
+CATALOG_XML = releases("wikipedia_en_all_nopic_2026-09", "wikipedia_en_all_nopic_2025-01")
 
 
 def test_zim_check_update_reports_a_newer_dump(cfg, monkeypatch):
@@ -310,6 +317,8 @@ def test_zim_check_update_reports_a_newer_dump(cfg, monkeypatch):
     seen = {}
 
     def get(url, params=None, timeout=None):
+        if "18080" in url:
+            return FakeResponse(404)
         seen.update(url=url, params=params)
         return FakeResponse(200, CATALOG_XML)
     monkeypatch.setattr(requests, "get", get)
@@ -317,7 +326,7 @@ def test_zim_check_update_reports_a_newer_dump(cfg, monkeypatch):
     assert row["latest"] == "2026-09" and row["local_date"] == "2026-01"
     assert row["newer_available"] is True and row["error"] is None
     assert seen["url"] == api.CATALOG_URL
-    assert seen["params"]["q"] == "wikipedia_en_all_nopic"
+    assert seen["params"]["name"] == "wikipedia_en_all_nopic"
 
 
 def test_zim_check_update_survives_a_dead_catalog_and_bad_xml(cfg, monkeypatch):
@@ -329,11 +338,12 @@ def test_zim_check_update_survives_a_dead_catalog_and_bad_xml(cfg, monkeypatch):
     assert "not XML" in api.zim_check_update(cfg=cfg)["checked"][0]["error"]
 
 
-def test_latest_catalog_date_ignores_other_families():
-    xml = ("<feed><entry><name>other_2030-01</name></entry>"
-           "<entry><name>fam_2024-05</name></entry></feed>")
-    assert api.latest_catalog_date(xml, "fam") == "2024-05"
-    assert api.latest_catalog_date(xml, "nothing") is None
+def test_releases_of_other_families_are_ignored(monkeypatch):
+    from infoforge import corpus
+    xml = releases("other_2030-01", "fam_maxi_2029-01", "fam_2024-05")
+    monkeypatch.setattr(requests, "get", lambda *a, **k: FakeResponse(200, xml))
+    assert corpus.newest_release("fam").month == "2024-05"
+    assert corpus.newest_release("nothing") is None
 
 
 def test_doctor_returns_a_plain_dict(tmp_path):
@@ -344,5 +354,5 @@ def test_doctor_returns_a_plain_dict(tmp_path):
 
 
 def test_config_show_and_schema_are_json_ready(cfg):
-    assert len(api.config_show(cfg=cfg)["settings"]) == 17
-    assert len(api.config_schema()["properties"]) == 17
+    assert len(api.config_show(cfg=cfg)["settings"]) == 22
+    assert len(api.config_schema()["properties"]) == 22

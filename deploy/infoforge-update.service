@@ -1,0 +1,11 @@
+[Unit]
+Description=InfoForge: replace the archives with the newest dump, verified
+
+[Service]
+Type=oneshot
+# Downloads up to 50 GB or more. Interrupted downloads continue on the next run;
+# an archive that does not verify or does not answer is never kept in service.
+ExecStart=%h/.local/bin/infoforge zim update --go --quiet
+TimeoutStartSec=infinity
+Nice=15
+IOSchedulingClass=idle

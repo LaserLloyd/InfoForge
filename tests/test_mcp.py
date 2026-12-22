@@ -89,7 +89,7 @@ def test_status_zim_list_doctor_tools(served, monkeypatch):
     zims = mcp_server.tool_zim_list()
     assert zims["ok"] is True and zims["zims"][0]["file"] == "test.zim"
     monkeypatch.setattr(kiwix, "podman_available", lambda: False)
-    monkeypatch.setattr(kiwix, "search", lambda *a, **k: [object()])
+    monkeypatch.setattr("infoforge.corpus.probe", lambda *a, **k: "")
     import requests
 
     class Ok:

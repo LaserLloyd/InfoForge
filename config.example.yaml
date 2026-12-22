@@ -22,7 +22,11 @@ base_url: "http://127.0.0.1:1234/v1"
 # Leave empty for a local server that does not check credentials.  Prefer the
 # INFOFORGE_API_KEY environment variable over a key in this file; if you do put
 # one here, keep the file mode 600 (`infoforge doctor` checks).
+# `infoforge keys set llm` writes it here for you without showing it.
 api_key: ""
+# Or read it from a file something else manages: the whole file, or one line of
+# an environment file.  Used only while api_key is empty.
+# api_key_file: "~/.config/keys/models.env#MODEL_SERVER_KEY"
 
 # Set true only when base_url points at a StudioForge server.  It adds
 # "priority": 3 to chat bodies — a StudioForge-specific scheduling hint that
@@ -73,6 +77,15 @@ timeout_s: 180       # LLM request timeout in seconds
 hold_wait_s: 300     # max seconds to wait out a busy endpoint (HTTP 503/429,
                      # e.g. StudioForge's priority_hold) before falling back;
                      # 0 = fail fast to the next endpoint
+
+corpus_max_age_days: 400   # doctor and health warn about an older archive; 0 = never
+
+# ------------------------------------------------------------- the reader page
+# `infoforge web`: no sign-in, so keep it on loopback and put a proxy that signs
+# people in in front of it; name that proxy's host in web_hosts.
+web_bind: "127.0.0.1"
+web_port: 8091
+web_hosts: []
 
 # -------------------------------------------------------------------- privacy
 # The event log (~/.local/state/infoforge/log.jsonl, mode 600, rotated) stores

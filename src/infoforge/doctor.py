@@ -17,15 +17,10 @@ from pathlib import Path
 import requests
 import yaml
 
-from . import kiwix
+from . import corpus, keys, kiwix
 from .config import Config, ConfigError, redact_url
 from .config import load as load_config
 from .errors import info_for_code
-from .retrieve import keyword_query
-
-# A query that any general encyclopedia ZIM answers; used only to prove that
-# the full-text index responds, not to test relevance.
-PROBE_QUERY = "water"
 
 
 @dataclass
@@ -82,7 +77,7 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
-def _check_llm(report: Report, label: str, endpoint, timeout: float,
+def _check_llm(report: Report, cfg: Config, label: str, endpoint, timeout: float,
                session: requests.Session | None = None) -> None:
     """A tiny GET /models — cheap, and it does not spin up a model."""
     get = (session or requests).get
@@ -94,6 +89,14 @@ def _check_llm(report: Report, label: str, endpoint, timeout: float,
     except requests.exceptions.RequestException as exc:
         report.add(label, False, f"{redact_url(endpoint.base_url)} unreachable: {redact_url(str(exc))}")
         return
+    if resp.status_code in (401, 403):
+        if endpoint.api_key:
+            keys.record(endpoint, False)
+        report.add(label, False, " ".join(
+            keys.refusal(cfg, endpoint, resp.status_code).split()))
+        return
+    if endpoint.api_key and resp.status_code < 400:
+        keys.record(endpoint, True)
     if resp.status_code >= 400:
         report.add(label, False,
                    f"{redact_url(endpoint.base_url)} answered HTTP {resp.status_code}")
@@ -292,8 +295,12 @@ def run(explicit_config: str | None = None,
         report.add("zims", False, "no enabled entries in the config's zims: list")
     else:
         missing = [z.file for z in enabled if not (cfg.zim_dir / z.file).is_file()]
+        faults = [f"{z.file} {fault}" for z in enabled if z.file not in missing
+                  and (fault := corpus.check_file(cfg.zim_dir / z.file))]
         if missing:
             report.add("zims", False, f"enabled but missing on disk: {', '.join(missing)}")
+        elif faults:
+            report.add("zims", False, "; ".join(faults))
         else:
             report.add("zims", True,
                        f"{len(enabled)} enabled: {', '.join(z.file for z in enabled)}")
@@ -328,15 +335,29 @@ def run(explicit_config: str | None = None,
         report.add("kiwix http", False, f"{cfg.kiwix_url} does not respond")
 
     # --- full-text search
-    if enabled:
-        book = enabled[0].books_name
-        hits = kiwix.search(cfg, book, keyword_query(PROBE_QUERY), 3, session=session)
-        report.add("search", bool(hits),
-                   f"{len(hits)} hit(s) for {PROBE_QUERY!r} in {book}")
+    served = {b.name: b for b in kiwix.books(cfg, session=session) or []}
+    for zim in enabled:
+        name = zim.books_name
+        fault = corpus.probe(cfg, name, session=session)
+        report.add("search", not fault,
+                   f"{name}: {fault}" if fault else
+                   f"{name}: random articles open and the full-text search finds them")
+        book = served.get(name)
+        if book is None:
+            if served:
+                report.add("archive", False, f"kiwix-serve is not serving {zim.file}: run "
+                                             "`infoforge serve recreate`")
+            continue
+        age = corpus.age_days(book.date)
+        old = cfg.corpus_max_age_days and age and age > cfg.corpus_max_age_days
+        report.add("archive", book.articles > 0,
+                   ("WARNING: " if old else "") + f"{name}: {book.articles:,} articles, made "
+                   f"{book.date or 'on an unknown date'}"
+                   + (f" ({age} days ago): see `infoforge zim check-update`" if old else ""))
 
     # --- the LLM chain
-    _check_llm(report, "llm primary", cfg.primary, min(cfg.timeout_s, 15), session)
+    _check_llm(report, cfg, "llm primary", cfg.primary, min(cfg.timeout_s, 15), session)
     for i, fallback in enumerate(cfg.fallbacks, 1):
-        _check_llm(report, f"llm fallback {i}", fallback, min(cfg.timeout_s, 15), session)
+        _check_llm(report, cfg, f"llm fallback {i}", fallback, min(cfg.timeout_s, 15), session)
 
     return report

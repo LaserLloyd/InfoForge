@@ -32,6 +32,11 @@ ENV_SAMPLES = {
     "timeout_s": ("42", 42),
     "hold_wait_s": ("0", 0),
     "log_questions": ("yes", True),
+    "api_key_file": ("/run/keys.env#NAME", "/run/keys.env#NAME"),
+    "corpus_max_age_days": ("0", 0),
+    "web_bind": ("::1", "::1"),
+    "web_port": ("19091", 19091),
+    "web_hosts": ('["Lib.Example.org"]', ("lib.example.org",)),
 }
 
 
@@ -41,9 +46,9 @@ def load(tmp_path, text=MINIMAL, **kwargs):
     return config_mod.load(path, **kwargs)
 
 
-def test_schema_covers_all_17_keys_and_every_config_field():
+def test_schema_covers_every_key_and_every_config_field():
     keys = [s.key for s in schema.SETTINGS]
-    assert len(keys) == len(set(keys)) == 17
+    assert len(keys) == len(set(keys)) == 22
     fields = {f.name for f in dataclasses.fields(Config)} - {"path", "sources"}
     assert fields == set(keys)
 
@@ -152,7 +157,7 @@ def test_config_show_redacts_secrets_and_reports_sources(tmp_path):
     assert rows["zims"]["value"][0]["license"] == "CC BY-SA 4.0"
     assert rows["kiwix_url"]["source"] == "derived"
     assert rows["max_articles"]["env"] == "INFOFORGE_MAX_ARTICLES"
-    assert len(rows) == 17
+    assert len(rows) == 22
 
 
 def test_json_schema_describes_every_key(tmp_path):

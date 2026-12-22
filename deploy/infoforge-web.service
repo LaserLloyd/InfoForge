@@ -1,0 +1,14 @@
+[Unit]
+Description=InfoForge reader page (ask and read the offline library in a browser)
+After=infoforge.service
+
+[Service]
+# Loopback only by default (web_bind, web_port in the config). The page has no
+# sign-in: put a proxy that signs people in in front of it before sharing it.
+ExecStart=%h/.local/bin/infoforge web
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

@@ -20,13 +20,19 @@ Ask questions against an offline copy of Wikipedia and get answers with citation
 
 **Cited answers.** `infoforge ask` searches the archive, fetches the matching articles, and asks your model to answer only from them. The answer prints with the article titles, their links and the licence credit line.
 
-**Refuses instead of guessing.** If nothing relevant is found, or the articles do not contain the answer, the command says so and exits with a distinct code (3 and 6). With `--strict`, an answer that cites nothing is rejected too.
+**Refuses instead of guessing.** If nothing relevant is found, or the articles do not contain the answer, the command says so and exits with a distinct code (3 and 6). An answer that cites none of its articles is refused too (4), and a figure that stands in none of them is pointed out. A library that could not be searched is reported as a fault (2), never as "nothing found".
 
 **Offline search over Kiwix archives.** Retrieval uses [Kiwix](https://kiwix.org) ZIM files: a Wikipedia dump, Wiktionary, a Stack Exchange archive, or a ZIM you build from your own Markdown and HTML. There is no vector store and no embedding model to set up.
 
+**Useful without a model.** When the model is away or busy, you still get the passages from the articles that match your question, marked as such.
+
+**A page to read in.** `infoforge web` serves a small page for phone and desktop: ask, see the passages, open the article. It answers on your own machine only, unless you say otherwise.
+
 **Additionally:**
 - Search only, without a model: `infoforge search` ([CLI](docs/guide.md#the-cli))
-- Health check for every link in the chain: `infoforge doctor`
+- Health check for every link in the chain: `infoforge doctor`, and a one-line `infoforge health` for a timer that can restart a dead library by itself
+- Keep the archive current: `infoforge zim update --go` downloads the newest dump, verifies it, switches over, and puts the old one back if the new one does not answer ([updating](docs/guide.md#keeping-the-library-current))
+- Keys by name, never shown: `infoforge keys` ([keys](docs/guide.md#keys))
 - Stable JSON output and exit codes for scripts ([exit codes](docs/guide.md#exit-codes))
 - MCP server for any MCP client ([MCP server](docs/guide.md#mcp-server))
 - Add-on for [DisPatch Chat](https://github.com/LaserLloyd/DisPatch_Chat) and a Python API ([agent use](docs/guide.md#using-it-from-an-agent))
@@ -67,7 +73,7 @@ You should see an answer followed by a list of cited articles and a licence line
 | [How it works](docs/overview.md) | The pipeline and why there is no vector store |
 | [CLI reference](docs/reference/cli.md), [config](docs/reference/config.md), [errors](docs/reference/errors.md), [MCP tools](docs/reference/mcp.md) | Generated from the code |
 | [Containers](docs/deploy/docker.md) | Running InfoForge in Docker |
-| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.2.1 |
+| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.3.0 |
 
 ## How it compares
 

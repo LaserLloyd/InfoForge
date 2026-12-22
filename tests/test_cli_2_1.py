@@ -10,7 +10,7 @@ from conftest import FakeResponse
 from helpers import SOURCES, stub_answer, stub_retrieve
 
 from infoforge import answer as answer_mod
-from infoforge import api, cli, kiwix, retrieve
+from infoforge import api, cli, corpus, kiwix, retrieve
 from infoforge.config import (
     EXIT_CONFIG,
     EXIT_NO_GROUNDING,
@@ -221,7 +221,7 @@ def test_config_show_text_and_json(config_file, capsys):
     assert "model_id" in out and "[file]" in out and "[default]" in out
     assert cli.main(["config", "show", "--json"]) == EXIT_OK
     payload = json.loads(capsys.readouterr().out)
-    assert len(payload["settings"]) == 17 and payload["schema_version"] == 1
+    assert len(payload["settings"]) == 22 and payload["schema_version"] == 1
 
 
 def test_config_show_with_env_only_names_no_file(monkeypatch, capsys):
@@ -295,7 +295,9 @@ def test_zim_list_flags_a_missing_file(tmp_path, monkeypatch, capsys):
     assert "MISSING on disk" in capsys.readouterr().out
 
 
-CATALOG_XML = ("<feed><entry><name>wikipedia_en_x_2026-09</name></entry></feed>")
+CATALOG_XML = ("<feed><entry><link rel='http://opds-spec.org/acquisition/open-access' "
+               "href='https://download.kiwix.org/zim/wikipedia_en_x_2026-09.zim.meta4'/>"
+               "</entry></feed>")
 
 
 @pytest.fixture
@@ -317,7 +319,7 @@ def test_zim_check_update_text(dated_zim_config, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "NEWER dump available (2026-09, local 2026-01)" in out
     assert "wikipedia_en_x_2026-09.zim: up to date" in out
-    assert "undated.zim: no catalog entry found" in out
+    assert "undated.zim: the Kiwix catalogue does not list" in out
     assert "report only" in out
 
 
@@ -350,7 +352,8 @@ def test_serve_stop_and_recreate(config_file, monkeypatch, capsys):
 
 def test_doctor_text_exit_codes(config_file, monkeypatch, capsys):
     monkeypatch.setattr(kiwix, "podman_available", lambda: False)
-    monkeypatch.setattr(kiwix, "search", lambda *a, **k: [object()])
+    monkeypatch.setattr(corpus, "probe", lambda *a, **k: "")
+    monkeypatch.setattr(corpus, "check_file", lambda path: "")
 
     class Ok:
         status_code = 200
@@ -425,7 +428,7 @@ def test_version_string_is_the_package_version(capsys):
     with pytest.raises(SystemExit):
         cli.main(["--version"])
     assert f"infoforge {__version__}" in capsys.readouterr().out
-    assert __version__ == "2.2.1"
+    assert __version__ == "2.3.0"
 
 
 def test_answer_module_is_the_one_the_api_calls():

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 import requests
 
+from . import keys
 from .config import (
     EXIT_CONFIG,
     Config,
@@ -75,6 +76,12 @@ class LLMRequestError(InfoForgeError):
     code = "llm_rejected"
 
 
+class LLMKeyError(LLMRequestError):
+    """The endpoint wants a key: none is set, or it refused the one it got."""
+
+    code = "key_rejected"
+
+
 @dataclass
 class Attempt:
     """One endpoint's turn in the chain (never carries the api_key)."""
@@ -94,6 +101,7 @@ class Answer:
     uncited: bool = False
     verdict: str = "answered"          # VERDICT_ANSWERED | VERDICT_NOT_IN_SOURCES
     verdict_source: str = "model"      # "model" (marker found) | "fallback" (regex)
+    unsupported_numbers: list[str] = field(default_factory=list)
 
     @property
     def not_in_sources(self) -> bool:
@@ -343,6 +351,10 @@ def call_endpoint(cfg: Config, endpoint: Endpoint, prompt: str,
 
     if resp.status_code >= 500 or resp.status_code in _RETRYABLE_STATUS:
         raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+    if resp.status_code in (401, 403):
+        keys.record(endpoint, False)
+        raise LLMKeyError(keys.refusal(cfg, endpoint, resp.status_code),
+                          code="key_rejected" if endpoint.api_key else "key_missing")
     if resp.status_code >= 400:
         raise LLMRequestError(
             f"{endpoint.base_url} rejected the request: HTTP {resp.status_code}: "
@@ -365,6 +377,8 @@ def call_endpoint(cfg: Config, endpoint: Endpoint, prompt: str,
     content = (message.get("content") or message.get("reasoning_content") or "").strip()
     if not content:
         raise RuntimeError("empty reply from the LLM")
+    if endpoint.api_key:
+        keys.record(endpoint, True)
     return content
 
 
@@ -415,17 +429,71 @@ def _normalize(text: str) -> str:
 def cited_titles(answer_text: str, sources: list[Source]) -> list[str]:
     """Which source titles the answer actually mentions.
 
-    Punctuation- and case-insensitive, because models re-punctuate titles
-    ("Nineteen Eighty Four" for "Nineteen Eighty-Four").
+    A source is cited by its title or by its number ("[2]", "Source 2").
+    Titles are compared without punctuation, because models re-punctuate them
+    ("Nineteen Eighty Four" for "Nineteen Eighty-Four"), but only as whole
+    words: "Art" is not cited by "party".  A one-word title must also be
+    capitalised as the title is, or every answer containing the word "work"
+    would cite an article called "Work".
     """
-    haystack = _normalize(answer_text)
-    return [src.title for src in sources if _normalize(src.title) and
-            _normalize(src.title) in haystack]
+    haystack = f" {_normalize(answer_text)} "
+    numbers = {int(n) for match in _SOURCE_NUMBER.finditer(answer_text)
+               for n in re.findall(r"\d+", match.group(0))}
+    out = []
+    for i, src in enumerate(sources, 1):
+        named = False
+        for form in {src.title, re.sub(r"\s*\([^)]*\)\s*$", "", src.title)}:
+            words = _normalize(form)
+            if " " in words:
+                named = named or f" {words} " in haystack
+            elif form and form != form.lower() or not form.isalnum():
+                named = named or bool(form) and re.search(
+                    rf"(?<!\w){re.escape(form)}(?!\w)", answer_text) is not None
+        if named or i in numbers:
+            out.append(src.title)
+    return out
+
+
+#: "[2]", "[1, 3]", "Source 2", "Sources 1 and 3".
+_SOURCE_NUMBER = re.compile(
+    r"\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]|\bsources?\s+(\d{1,2}(?:(?:\s*,\s*|\s+and\s+)\d{1,2})*)",
+    re.I)
+_NUMBER = re.compile(r"\d[\d,. ]*\d|\d")
+
+
+def _figures(text: str) -> set[str]:
+    """Numbers in ``text`` with the thousands separators removed."""
+    out = set()
+    for raw in _NUMBER.findall(text):
+        for part in (raw, *re.split(r"[ ,]\s*|\.\s+", raw)):
+            digits = re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))", "", part).strip(" ,.")
+            if digits:
+                out.add(digits)
+    return out
+
+
+def unsupported_numbers(answer_text: str, question: str, sources: list[Source]) -> list[str]:
+    """Figures in the answer that stand in no source (and not in the question).
+
+    A date or a quantity is what a reader takes away, and it is checkable
+    without a model.  Single digits are skipped: they are usually counts or
+    source numbers.
+    """
+    known = _figures(question)
+    for src in sources:
+        known |= _figures(src.title) | _figures(src.text)
+    text = _SOURCE_NUMBER.sub(" ", answer_text)
+    out = []
+    for raw in re.findall(r"\d+(?:[,.]\d+)*", text):
+        value = re.sub(r",(?=\d{3}(?!\d))", "", raw)
+        if len(value) > 1 and value not in known and value not in out:
+            out.append(value)
+    return out
 
 
 UNCITED_WARNING = (
-    "WARNING: the answer does not cite any of the retrieved sources — treat it "
-    "as ungrounded."
+    "WARNING: the model's reply cites none of the retrieved sources, so it is not "
+    "an answer from the library."
 )
 
 
@@ -448,4 +516,5 @@ def answer_question(cfg: Config, question: str, sources: list[Source],
         uncited=not cited,
         verdict=verdict.verdict,
         verdict_source=verdict.source,
+        unsupported_numbers=unsupported_numbers(verdict.text, question, sources),
     )

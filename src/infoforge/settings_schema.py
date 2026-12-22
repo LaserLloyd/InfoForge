@@ -75,6 +75,10 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("api_key", "string", "", "Bearer token for the LLM endpoint. The Authorization "
             "header is omitted entirely when empty. Prefer the INFOFORGE_API_KEY "
             "environment variable over plaintext in the file.", "basic", "llm", secret=True),
+    Setting("api_key_file", "string", "", "Where to read the key from when api_key is empty, "
+            "for a machine that keeps its keys in one managed file: `/path/to/file` (the "
+            "whole file is the key) or `/path/to/keys.env#NAME` (one NAME=value line). Read "
+            "on every run, so a rotated key needs no change here.", "advanced", "llm"),
     Setting("studioforge", "boolean", False, "Set true when base_url is a StudioForge server: "
             "chat bodies then carry its scheduling `priority` field and client header.",
             "advanced", "llm"),
@@ -117,6 +121,17 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("hold_wait_s", "integer", 300, "Seconds to wait out an endpoint that answers "
             "busy (HTTP 503/429, e.g. StudioForge priority_hold) before moving to the "
             "next fallback. 0 fails straight through.", "advanced", "llm", minimum=0),
+    Setting("corpus_max_age_days", "integer", 400, "`doctor` and `health` warn when an "
+            "archive is older than this many days. 0 never warns.", "advanced", "kiwix",
+            minimum=0),
+    Setting("web_bind", "string", "127.0.0.1", "Address `infoforge web` listens on. The "
+            "page has no sign-in: keep it on loopback and put a proxy that signs people in "
+            "in front of it.", "advanced", "web"),
+    Setting("web_port", "integer", 8091, "Port `infoforge web` listens on.", "advanced",
+            "web", minimum=1, maximum=65535),
+    Setting("web_hosts", "list", [], "Extra host names `infoforge web` answers to when it is "
+            "reached through a proxy, for example `library.example.org`. Any other Host "
+            "header is refused. Via the environment this is a JSON list.", "advanced", "web"),
     Setting("log_questions", "boolean", False, "Store question text in the event log "
             "(~/.local/state/infoforge/log.jsonl). Off by default: only a hash and the "
             "length are stored.", "advanced", "privacy"),

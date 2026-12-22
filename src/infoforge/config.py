@@ -112,6 +112,7 @@ class Config:
     model_id: str
     base_url: str
     api_key: str = ""
+    api_key_file: str = ""
     studioforge: bool = False
     fallbacks: tuple[Endpoint, ...] = ()
     kiwix_bind: str = "127.0.0.1"
@@ -125,6 +126,10 @@ class Config:
     search_pool: int = 15
     timeout_s: int = 180
     hold_wait_s: int = 300
+    corpus_max_age_days: int = 400
+    web_bind: str = "127.0.0.1"
+    web_port: int = 8091
+    web_hosts: tuple[str, ...] = ()
     log_questions: bool = False
     path: Path | None = None
     #: Where each key's effective value came from:
@@ -221,6 +226,51 @@ def _parse_zims(raw, where: str) -> tuple[Zim, ...]:
     return tuple(out)
 
 
+def _parse_hosts(raw, where: str) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(h, str) and h.strip() for h in raw):
+        raise ConfigError(f"{where}: web_hosts must be a list of host names")
+    return tuple(h.strip().lower() for h in raw)
+
+
+_ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
+
+
+def read_key_file(spec: str) -> str:
+    """The key ``api_key_file`` points at, or "" (with a warning) when there is none.
+
+    ``/path`` reads the whole file; ``/path#NAME`` reads the ``NAME=value`` line
+    of an environment file.  The warnings name the file and the variable, never
+    what was read.
+    """
+    file_name, _, variable = spec.partition("#")
+    path = Path(file_name).expanduser()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        warn(f"api_key_file: cannot read {path} ({type(exc).__name__})")
+        return ""
+    if not variable:
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        if len(lines) == 1 and " " not in lines[0]:
+            return lines[0]
+        warn(f"api_key_file: {path} does not hold exactly one key; name the variable "
+             "to read as path#NAME")
+        return ""
+    found = ""
+    for line in text.splitlines():
+        match = _ENV_LINE.match(line)
+        if match and match.group(1) == variable:
+            value = match.group(2)
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            found = value
+    if not found:
+        warn(f"api_key_file: {path} has no value for {variable}")
+    return found
+
+
 def _parse_fallbacks(raw, where: str, default_key: str) -> tuple[Endpoint, ...]:
     if raw is None:
         return ()
@@ -239,8 +289,12 @@ def _parse_fallbacks(raw, where: str, default_key: str) -> tuple[Endpoint, ...]:
                 f"{where}: fallbacks[{i}] needs both model_id and base_url"
             )
         api_key = entry.get("api_key")
+        if api_key is None and entry.get("api_key_file"):
+            api_key = ""
         # An omitted api_key inherits the primary's; an explicit "" means none.
         key = default_key if api_key is None else str(api_key)
+        if not key and str(entry.get("api_key_file") or "").strip():
+            key = read_key_file(str(entry["api_key_file"]).strip())
         out.append(Endpoint(model_id=model_id, base_url=base_url, api_key=key))
     return tuple(out)
 
@@ -347,6 +401,10 @@ def load(explicit: str | os.PathLike[str] | None = None,
         return schema.coerce(setting, raw, where)
 
     api_key = str(values["api_key"][0] or "")
+    api_key_file = scalar("api_key_file")
+    if not api_key and api_key_file:
+        api_key = read_key_file(api_key_file)
+        sources["api_key"] = "key_file"
     kiwix_bind = scalar("kiwix_bind") or "127.0.0.1"
     kiwix_port = scalar("kiwix_port")
     kiwix_url = scalar("kiwix_url")
@@ -360,6 +418,7 @@ def load(explicit: str | os.PathLike[str] | None = None,
         model_id=model_id,
         base_url=base_url,
         api_key=api_key,
+        api_key_file=api_key_file,
         studioforge=scalar("studioforge"),
         fallbacks=_parse_fallbacks(values["fallbacks"][0], values["fallbacks"][2], api_key),
         kiwix_bind=kiwix_bind,
@@ -373,6 +432,10 @@ def load(explicit: str | os.PathLike[str] | None = None,
         search_pool=scalar("search_pool"),
         timeout_s=scalar("timeout_s"),
         hold_wait_s=scalar("hold_wait_s"),
+        corpus_max_age_days=scalar("corpus_max_age_days"),
+        web_bind=scalar("web_bind") or "127.0.0.1",
+        web_port=scalar("web_port"),
+        web_hosts=_parse_hosts(values["web_hosts"][0], values["web_hosts"][2]),
         log_questions=scalar("log_questions"),
         path=path if file_found else None,
         sources=sources,
@@ -408,6 +471,8 @@ def show(cfg: Config) -> dict:
         elif setting.key == "zims":
             value = [{"file": z.file, "name": z.name, "enabled": z.enabled,
                       "license": z.license_label} for z in cfg.zims]
+        elif setting.key == "web_hosts":
+            value = list(cfg.web_hosts)
         elif setting.secret:
             value = "***" if value else ""
         elif setting.key == "base_url":

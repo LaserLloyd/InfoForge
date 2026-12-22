@@ -136,6 +136,7 @@ def config_file(tmp_path, monkeypatch):
     # Never touch podman or the network from a CLI test.
     monkeypatch.setattr(kiwix, "is_up", lambda cfg, session=None, timeout=5: True)
     monkeypatch.setattr(kiwix, "podman_available", lambda: True)
+    monkeypatch.setattr(kiwix, "books", lambda cfg, session=None: None)
     return path
 
 
@@ -157,6 +158,10 @@ class FakeResponse:
         if self.status_code >= 400:
             raise AssertionError(f"HTTP {self.status_code}")
 
+    @property
+    def is_redirect(self):
+        return "Location" in self.headers
+
 
 @pytest.fixture
 def fake_response():
@@ -171,3 +176,15 @@ def search_xml(*items: tuple[str, str, str]) -> str:
         for t, p, s in items
     )
     return f"<?xml version='1.0'?><rss version='2.0'><channel>{entries}</channel></rss>"
+
+
+@pytest.fixture
+def library(cfg):
+    """(config, fake kiwix-serve) with the config pointed at it over real HTTP."""
+    from dataclasses import replace
+
+    from fake_kiwix import FakeKiwix, zim_bytes
+    server = FakeKiwix()
+    (cfg.zim_dir / "wikipedia_en_all_nopic.zim").write_bytes(zim_bytes())
+    yield replace(cfg, kiwix_url=server.url), server
+    server.close()

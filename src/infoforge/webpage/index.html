@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>InfoForge</title>
+<meta name="description" content="Ask the offline library. Answers name the article they come from.">
+<script src="/ui-theme/ui-theme.js" data-themes="glacier,midnight-gold,forest,purple,slate,paper,daylight,high-contrast,high-contrast-light" data-default="auto" data-default-dark="slate" data-default-light="daylight" data-storage-key="infoforge.theme"></script>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/ui-theme/ui-theme-base.css">
+<link rel="stylesheet" href="/ui-theme/ui-components.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/ui-theme/ui-theme.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">InfoForge</a>
+  <span class="top__archive" id="archive"></span>
+</header>
+
+<main>
+  <form id="form" role="search" action="/" method="get">
+    <label class="ask__label" for="q" id="lead">What do you want to know?</label>
+    <div class="ask">
+      <input class="ui-input ask__input" id="q" name="q" type="search" maxlength="500" autocomplete="off" enterkeyhint="search" placeholder="Why is the sky blue?" required>
+      <button class="ui-btn ui-btn--primary ask__go" type="submit">Ask</button>
+    </div>
+    <label class="ask__mode"><input type="checkbox" id="write" checked> Write an answer from the articles</label>
+  </form>
+
+  <p class="visually-hidden" id="live" role="status"></p>
+  <section id="answer" aria-label="Answer" hidden></section>
+  <section id="passages" aria-labelledby="passages-title" hidden>
+    <h2 id="passages-title">In the articles</h2>
+    <ol id="list"></ol>
+    <p class="fine" id="credit"></p>
+  </section>
+</main>
+
+<footer>
+  <button class="ui-btn ui-btn--ghost" type="button" id="open-status">Library status</button>
+  <label class="theme">Theme <select class="ui-select" data-ui-theme-picker aria-label="Theme"></select></label>
+</footer>
+
+<dialog class="ui-dialog" id="status" aria-labelledby="status-title">
+  <h2 class="ui-dialog__title" id="status-title">Library status</h2>
+  <div class="ui-dialog__body" id="status-body"></div>
+  <div class="ui-dialog__actions">
+    <button class="ui-btn" type="button" id="check">Check now</button>
+    <form method="dialog"><button class="ui-btn ui-btn--primary">Close</button></form>
+  </div>
+</dialog>
+</body>
+</html>

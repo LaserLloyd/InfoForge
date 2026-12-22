@@ -13,6 +13,7 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `model_id` | string | *(required)* | basic | `INFOFORGE_MODEL_ID` | Model name the LLM server should use. Required; InfoForge refuses to guess a model. |
 | `base_url` | url | *(required)* | basic | `INFOFORGE_BASE_URL` | OpenAI-compatible API root; InfoForge POSTs to `{base_url}/chat/completions`. Must start with http:// or https://. |
 | `api_key` | string, secret | `""` | basic | `INFOFORGE_API_KEY` | Bearer token for the LLM endpoint. The Authorization header is omitted entirely when empty. Prefer the INFOFORGE_API_KEY environment variable over plaintext in the file. |
+| `api_key_file` | string | `""` | advanced | `INFOFORGE_API_KEY_FILE` | Where to read the key from when api_key is empty, for a machine that keeps its keys in one managed file: `/path/to/file` (the whole file is the key) or `/path/to/keys.env#NAME` (one NAME=value line). Read on every run, so a rotated key needs no change here. |
 | `studioforge` | boolean | `False` | advanced | `INFOFORGE_STUDIOFORGE` | Set true when base_url is a StudioForge server: chat bodies then carry its scheduling `priority` field and client header. |
 | `fallbacks` | list | `[]` | advanced | `INFOFORGE_FALLBACKS` | Endpoints `{model_id, base_url, api_key}` tried in order when the primary is unreachable (connection error / 5xx). An omitted api_key inherits the primary's. Via the environment this is a JSON list. |
 | `timeout_s` | integer, >= 1 | `180` | advanced | `INFOFORGE_TIMEOUT_S` | Timeout in seconds for LLM requests only. The kiwix HTTP timeouts are fixed (20 s search, 15 s suggest, 30 s fetch). |
@@ -28,6 +29,7 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `kiwix_image_tag` | string | `3.8.2` | advanced | `INFOFORGE_KIWIX_IMAGE_TAG` | Tag of the ghcr.io/kiwix/kiwix-serve image the container is created from. Pinned on purpose; pull it yourself with `podman pull ghcr.io/kiwix/kiwix-serve:<tag>`. |
 | `zim_dir` | path | `~/zims` | basic | `INFOFORGE_ZIM_DIR` | Directory holding the .zim archives; mounted into the container. Never inside the repo. |
 | `zims` | list | `[]` | basic | `INFOFORGE_ZIMS` | The ZIM registry: entries `{file, name, enabled, license}`. `file` is a bare filename inside zim_dir; only enabled files that exist are served. `license` (optional) is the licence string printed in `ask` attribution (default: CC BY-SA 4.0 for Wikipedia-family ZIMs, `unknown` otherwise). Via the environment this is a JSON list. |
+| `corpus_max_age_days` | integer, >= 0 | `400` | advanced | `INFOFORGE_CORPUS_MAX_AGE_DAYS` | `doctor` and `health` warn when an archive is older than this many days. 0 never warns. |
 
 ## Retrieval
 
@@ -36,6 +38,14 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `max_articles` | integer, >= 1 | `5` | basic | `INFOFORGE_MAX_ARTICLES` | How many reranked articles are fetched and fed to the model (CLI: --max-articles). |
 | `max_chars` | integer, >= 1 | `8000` | advanced | `INFOFORGE_MAX_CHARS` | Characters of article text per source after keyword-aware truncation. |
 | `search_pool` | integer, >= 1 | `15` | advanced | `INFOFORGE_SEARCH_POOL` | Full-text hits pulled per ZIM before reranking. |
+
+## Web
+
+| Key | Type | Default | Level | Environment | Meaning |
+|---|---|---|---|---|---|
+| `web_bind` | string | `127.0.0.1` | advanced | `INFOFORGE_WEB_BIND` | Address `infoforge web` listens on. The page has no sign-in: keep it on loopback and put a proxy that signs people in in front of it. |
+| `web_port` | integer, 1-65535 | `8091` | advanced | `INFOFORGE_WEB_PORT` | Port `infoforge web` listens on. |
+| `web_hosts` | list | `[]` | advanced | `INFOFORGE_WEB_HOSTS` | Extra host names `infoforge web` answers to when it is reached through a proxy, for example `library.example.org`. Any other Host header is refused. Via the environment this is a JSON list. |
 
 ## Privacy
 

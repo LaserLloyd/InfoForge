@@ -33,14 +33,18 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 | [`config_unreadable`](#config_unreadable) | 2 | The config file exists but cannot be read or parsed as YAML. |
 | [`config_invalid`](#config_invalid) | 2 | A config value (or INFOFORGE_* environment override) failed validation. |
 | [`kiwix_unreachable`](#kiwix_unreachable) | 2 | kiwix-serve does not answer at kiwix_url. |
+| [`search_failed`](#search_failed) | 2 | The library could not be searched (an error from kiwix-serve, an archive it does not serve, or an empty archive). Not the same as `no_sources`. |
 | [`kiwix_no_zims`](#kiwix_no_zims) | 2 | No enabled ZIM from the zims: list exists in zim_dir. |
 | [`podman_missing`](#podman_missing) | 2 | podman is not installed (needed only to run the kiwix container). |
 | [`podman_timeout`](#podman_timeout) | 2 | A read-only podman call (exists/inspect/ps) did not answer in time. |
 | [`container_failed`](#container_failed) | 2 | podman could not create, start or stop the kiwix container. |
 | [`llm_rejected`](#llm_rejected) | 2 | The LLM endpoint rejected the request itself (a 4xx that would fail identically on every endpoint). |
+| [`key_missing`](#key_missing) | 2 | The LLM server needs a key and none is set. |
+| [`key_rejected`](#key_rejected) | 2 | The LLM server refused the key (HTTP 401 or 403). |
+| [`update_failed`](#update_failed) | 2 | `infoforge zim update` stopped. The archive in use was kept or put back. |
 | [`zimify_failed`](#zimify_failed) | 2 | `infoforge zimify` could not prepare or build the archive. |
 | [`no_sources`](#no_sources) | 3 | Retrieval found nothing relevant, so nothing was answered. |
-| [`uncited`](#uncited) | 4 | `--strict`: the answer cited none of the sources it was given. |
+| [`uncited`](#uncited) | 4 | The answer cited none of the sources it was given, so it is refused (`--allow-uncited` accepts it). |
 | [`llm_unreachable`](#llm_unreachable) | 5 | Every LLM endpoint in the chain was unreachable. |
 | [`not_in_sources`](#not_in_sources) | 6 | Articles were found but the model says they do not contain the answer. |
 | [`interrupted`](#interrupted) | 130 | The process was interrupted (Ctrl-C). |
@@ -101,6 +105,13 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 - **Message:** kiwix-serve does not answer at <detail>.
 - **Fix:** Start it with `infoforge serve start`, or point kiwix_url at a running kiwix-serve and avoid `serve`.
 
+### search_failed
+
+- **Exit:** 2 (`reason`: `config`)
+- **What happened:** The library could not be searched (an error from kiwix-serve, an archive it does not serve, or an empty archive). Not the same as `no_sources`.
+- **Message:** The offline library could not be searched: <detail>
+- **Fix:** Run `infoforge doctor`. This says nothing about whether the library covers the topic.
+
 ### kiwix_no_zims
 
 - **Exit:** 2 (`reason`: `config`)
@@ -136,6 +147,27 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 - **Message:** <detail>
 - **Fix:** Check model_id, base_url and api_key against what the server serves.
 
+### key_missing
+
+- **Exit:** 2 (`reason`: `config`)
+- **What happened:** The LLM server needs a key and none is set.
+- **Message:** <detail>
+- **Fix:** Run `infoforge keys` to see which key and where it is set, then `infoforge keys set llm`.
+
+### key_rejected
+
+- **Exit:** 2 (`reason`: `config`)
+- **What happened:** The LLM server refused the key (HTTP 401 or 403).
+- **Message:** <detail>
+- **Fix:** Run `infoforge keys` to see where the key is set, replace it with `infoforge keys set llm`, then `infoforge keys test`.
+
+### update_failed
+
+- **Exit:** 2 (`reason`: `config`)
+- **What happened:** `infoforge zim update` stopped. The archive in use was kept or put back.
+- **Message:** <detail>
+- **Fix:** Read the message; run the command again to continue an interrupted download.
+
 ### zimify_failed
 
 - **Exit:** 2 (`reason`: `config`)
@@ -153,8 +185,8 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 ### uncited
 
 - **Exit:** 4 (`reason`: `uncited`)
-- **What happened:** `--strict`: the answer cited none of the sources it was given.
-- **Message:** Strict mode: the answer cited no sources.
+- **What happened:** The answer cited none of the sources it was given, so it is refused (`--allow-uncited` accepts it).
+- **Message:** The answer cited no sources, so it is not presented as an answer.
 - **Fix:** Treat the answer as ungrounded; retry, raise max_chars or use a stronger model.
 
 ### llm_unreachable

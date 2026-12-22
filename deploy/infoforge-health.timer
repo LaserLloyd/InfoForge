@@ -1,0 +1,10 @@
+[Unit]
+Description=InfoForge: library health check every 30 minutes
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:12/30
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

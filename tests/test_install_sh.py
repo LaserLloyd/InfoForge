@@ -206,3 +206,19 @@ def test_uninstall_names_the_real_log_location(sandbox):
     # $HOME, not $XDG_STATE_HOME (which the sandbox sets): the CLI ignores it.
     # (Git Bash may spell HOME as /c/... so only the tail is compared.)
     assert line.endswith("/home/.local/state/infoforge/log.jsonl (and its question.key)"), line
+
+
+def test_optional_units_only_when_asked_and_removed_again(sandbox):
+    assert run(sandbox).returncode == 0
+    found = {p.name for p in sandbox["tmp"].rglob("infoforge*") if p.suffix in
+             (".service", ".timer")}
+    assert found == {"infoforge.service"}
+    assert run(sandbox, "--with-web", "--with-health").returncode == 0
+    found = {p.name for p in sandbox["tmp"].rglob("infoforge*") if p.suffix in
+             (".service", ".timer")}
+    assert found == {"infoforge.service", "infoforge-web.service", "infoforge-health.service",
+                     "infoforge-health.timer"}
+    assert "systemctl --user enable infoforge-health.timer" in calls(sandbox)
+    assert run(sandbox, "--uninstall").returncode == 0
+    assert not [p for p in sandbox["tmp"].rglob("infoforge*") if p.suffix in
+                (".service", ".timer")]

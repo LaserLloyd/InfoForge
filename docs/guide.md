@@ -9,7 +9,7 @@ the code).
 
 | Command | What it does |
 |---|---|
-| `infoforge ask "…"` | The whole pipeline: retrieve, ground, answer, cite. `--json` for machine output, `--strict` to fail when the answer cites nothing, `--max-articles N` to override the config. Always ensures kiwix is up (starts the container if needed). |
+| `infoforge ask "…"` | The whole pipeline: retrieve, ground, answer, cite. `--json` for machine output, `--allow-uncited` to accept an answer that cites nothing (refused by default), `--max-wait N` to give up on a busy model sooner, `--max-articles N` to override the config. Always ensures kiwix is up (starts the container if needed). |
 | `infoforge search "…"` | Retrieval only — the ranked articles, no LLM. The fastest way to see *why* an answer came out the way it did. `--json` prints `{"query", "sources": [{title, url, score, chars}]}`; **`--json --text`** adds each source's extracted article text (already cut around the query's keywords) so a caller can answer with its own model. `--max-articles N` overrides the config. **`--no-ensure`** never creates, starts or recreates the container: if kiwix-serve is down it fails fast (exit 2, `error.code: kiwix_unreachable`) — what a caller on a deadline wants. |
 | `infoforge serve start` | Bring the `infoforge-kiwix` container up (recreating it if the ZIM set changed). |
 | `infoforge serve stop` | Stop the container. |
@@ -20,7 +20,12 @@ the code).
 | `infoforge config show` | The effective settings, where each value came from (`cli` / `env` / `file` / `default`), secrets redacted. `--json` supported. |
 | `infoforge config schema` | Every setting with type, default, range and environment variable. `--json` prints a JSON Schema. |
 | `infoforge zim list` | The configured ZIMs, which exist on disk, which are enabled. `--json` supported. |
-| `infoforge zim check-update` | Ask the Kiwix library catalogue whether a newer dump exists. **Reports only — it never downloads** a hundred-gigabyte file behind your back. |
+| `infoforge zim check-update` | Ask the Kiwix library catalogue whether a newer dump exists. Reports only; it says so when it cannot tell. |
+| `infoforge zim update --go` | Replace an archive with the newest dump, verified ([below](#keeping-the-library-current)). Without `--go` it only reports. |
+| `infoforge zim verify` | Read the enabled archives in full against their own checksum. |
+| `infoforge health` | One line: does the library answer? `--quiet` says nothing when it does, `--fix` restarts a stopped or stale container. |
+| `infoforge keys` | The keys by name, where each is set and whether it works ([below](#keys)). Never a value. |
+| `infoforge web` | The reader page on `http://127.0.0.1:8091/` ([below](#the-reader-page)). |
 | `infoforge zimify <dir>` | Turn a folder of Markdown/HTML into a small `.zim` you can serve alongside Wikipedia. |
 
 Global: `--config PATH` (which config file), `--version`.
@@ -48,7 +53,7 @@ They are the contract an agent scripts against (unchanged since 2.0):
 | `1` | — | `doctor` found a failing check (or an unexpected crash). |
 | `2` | `config` | Config, usage or infrastructure error: a bad or missing config, a question that is empty, kiwix-serve unreachable, podman problems, a `zimify` failure, or an LLM 4xx. The finer `error.code` says which. |
 | `3` | `no_sources` | Nothing relevant found — **no answer was invented**. |
-| `4` | `uncited` | `--strict`: the model answered without citing any source it was given. |
+| `4` | `uncited` | The model answered without citing any source it was given, so the answer is refused. Before 2.3 this needed `--strict`; `--allow-uncited` gives the old exit 0 with a warning. |
 | `5` | `llm_unreachable` | No LLM was reachable. The retrieved sources are still printed, so search alone remains useful. |
 | `6` | `not_in_sources` | Articles were found, but the model says **they do not contain the answer**. Its one-line explanation and the sources are still printed. Applies with or without `--strict`. |
 
@@ -141,7 +146,8 @@ InfoForge sends no telemetry. These are *all* the connections it makes:
 |---|---|---|
 | kiwix-serve (`kiwix_url`, loopback by default) | every `ask`/`search` | suggest, full-text search, article fetch |
 | your LLM (`base_url`, plus any `fallbacks`) | `ask`, and `doctor` (a `GET /models`) | the answer; your question and the retrieved article text are sent there |
-| `library.kiwix.org` | only `infoforge zim check-update` | compare your ZIM dates with the catalogue (report only) |
+| `library.kiwix.org` | only `infoforge zim check-update` and `zim update` | compare your ZIM dates with the catalogue |
+| `download.kiwix.org` and the mirror it picks | only `infoforge zim update --go` | the new archive; its checksum always comes from kiwix.org over HTTPS |
 | `ghcr.io` (via podman) | only when the container is created and the pinned image is not local | pull `ghcr.io/kiwix/kiwix-serve:<kiwix_image_tag>` |
 
 If your `base_url` is a remote host, questions leave the machine to reach it —
@@ -240,6 +246,59 @@ container up yourself after a reboot.
 
 ---
 
+## Keeping the library current
+
+```bash
+infoforge zim update          # what would change
+infoforge zim update --go     # do it
+```
+
+The old archive keeps answering while the new one downloads next to it (you need
+that much free disk space). An interrupted download continues on the next run.
+Then the published SHA-256 is compared, the container is restarted on the new
+file, and random articles are opened and searched for. Only when that works is
+the old archive removed (`--keep-previous` keeps it); otherwise it is put back
+and the new file is set aside as `<name>.rejected`. An archive with its date in
+its file name gets the new name in your config file.
+
+Two optional timers do the watching (`deploy/install.sh --with-health
+--with-update`): every 30 minutes `infoforge health --fix --quiet`, and once a
+month the update. Both are silent unless something is wrong; then the unit fails
+with one line in its journal.
+
+## Keys
+
+InfoForge needs one key at most per chat endpoint. `infoforge keys` lists them by
+name, with where each is set and when it last worked; no command, log or page
+ever shows a value.
+
+```bash
+infoforge keys                # list
+infoforge keys set llm        # asks for the key without showing it, saves it, tests it
+infoforge keys test           # does the server accept it?
+infoforge keys remove llm
+```
+
+`keys set` writes `api_key` in the config file (mode 600) and touches nothing else
+in it. Two other places work too, and then the key is changed there:
+`INFOFORGE_API_KEY` in the environment, or a file that something else manages:
+
+```yaml
+api_key: ""
+api_key_file: "~/.config/keys/models.env#MODEL_SERVER_KEY"   # or a file that is only the key
+```
+
+A fallback's key is part of its `fallbacks` entry (`api_key` or `api_key_file`).
+
+## The reader page
+
+`infoforge web` serves one page: ask a question, read the matching passages while
+the model writes, open the article. It cannot change a setting, a key or an
+archive. It listens on loopback and has no sign-in, so to use it from a phone put
+a proxy that signs people in in front of it and add the proxy's name to
+`web_hosts`; requests for any other host name are refused. Articles are shown with
+scripts switched off. `deploy/install.sh --with-web` keeps it running.
+
 ## Using it from an agent
 
 ### CLI
@@ -336,23 +395,23 @@ Drop the result into `zim_dir`, add it to `zims:` in your config (with a
 **Start with `infoforge doctor`.** It checks, in order: the config parses (and
 is not world-readable if it holds a key); the ZIM directory and every enabled
 ZIM exist; the container is running (skipped without podman); kiwix answers
-HTTP; a full-text search actually returns hits; the primary LLM is reachable;
+HTTP; random articles open and the search finds them; the primary LLM is reachable;
 each fallback is reachable. It prints a table and exits non-zero if any row
 failed — so the first red row is the thing to fix.
 
-The `search` row always queries the fixed word `water` in the first enabled ZIM, to prove
-the full-text index answers. A tiny custom ZIM (for example one built with `infoforge zimify`)
-that never mentions water therefore reports `0 hit(s) for 'water'` and one FAIL even though
-everything works; confirm with `infoforge search "<a word from your docs>"` and treat that
-row as a false alarm.
+The `search` row opens random articles from each enabled ZIM and looks them up again through
+the full-text search, so it works for an archive in any language. The `archive` row shows how
+many articles each one holds and when it was made.
 
 | Symptom | Usually |
 |---|---|
-| `no sources found` (exit 3) | The ZIM is not being served. `infoforge zim list`, then `infoforge serve recreate`. A *partially downloaded* ZIM is skipped by `-k`, silently and correctly. |
+| `no sources found` (exit 3) | The library was searched and has nothing on this. Try a name or fewer words. |
+| `search_failed` (exit 2) | The library could not be searched, so nothing is known about the topic. `infoforge doctor`, then `infoforge serve recreate`. A *partially downloaded* ZIM is skipped by kiwix-serve without a word; the `zims` row names it. |
+| `key_missing`, `key_rejected` (exit 2) | `infoforge keys` says where the key is set; `infoforge keys set llm` replaces it. |
 | `kiwix_unreachable` (exit 2) | kiwix-serve is down. `infoforge serve start`, or check `kiwix_url`. |
 | Container exits immediately | `podman logs infoforge-kiwix`. "Permission denied" on `/data` means the `--user root` or `:z` flag got lost; "Arguments did not match expected patterns" means it started with no ZIM paths. |
 | `all LLM endpoints unreachable` (exit 5) | Is the server up at `base_url`, and is `model_id` the name it actually serves? The sources are still printed above the error. |
-| Answers ignore the sources | Small models drift. Try `--strict` to make it a hard failure, raise `max_chars`, or lower `search_pool` so fewer marginal articles crowd the prompt. |
+| Answers ignore the sources | Small models drift. An answer that cites nothing is refused; raise `max_chars`, or lower `search_pool` so fewer marginal articles crowd the prompt. |
 | Retrieval returns junk | `infoforge search "…"` shows the ranking. Disambiguation pages, "List of …" and `Category:` titles are already demoted; if a specific query is bad, the reranker's weights are in `retrieve.py`. |
 
 Every error code, with its fix, is in [docs/reference/errors.md](reference/errors.md).
