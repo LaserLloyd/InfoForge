@@ -198,6 +198,9 @@ def _word_hits(text: str, words: list[str], limit: int = 400) -> list[tuple[int,
     return hits
 
 
+MAX_WORDS = 32
+
+
 def best_window(text: str, words: list[str], width: int) -> tuple[int, float]:
     """``(start, share)`` of the ``width``-character window that says most about ``words``.
 
@@ -206,7 +209,8 @@ def best_window(text: str, words: list[str], width: int) -> tuple[int, float]:
     pinpoints nothing).  ``share`` is the part of the total weight found
     together, 0.0 to 1.0.  The earliest of equally good windows wins.
     """
-    words = list(dict.fromkeys(w.lower() for w in words if w))
+    # Each word costs a pass over the text, so only the first MAX_WORDS count.
+    words = list(dict.fromkeys(w.lower() for w in words if w))[:MAX_WORDS]
     hits = _word_hits(text, words)
     if not hits:
         return 0, 0.0

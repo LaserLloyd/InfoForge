@@ -82,6 +82,28 @@ def check_max_articles(max_articles: int | None) -> None:
                              code="usage_error")
 
 
+#: A question, not a document.  Longer input is refused on every surface.
+MAX_QUESTION_CHARS = 4000
+
+
+def check_question(question: object, verb: str) -> str:
+    """The question as clean text, or a usage error (never a crash, never a guess)."""
+    if not isinstance(question, str):
+        raise InfoForgeError(f"{verb} needs text, got {type(question).__name__}",
+                             code="usage_error")
+    # A lone surrogate (half an emoji, a badly decoded argument) cannot be sent.
+    text = question.encode("utf-8", "replace").decode("utf-8").strip()
+    if not text:
+        what = "query" if verb == "search" else "question"
+        raise InfoForgeError(f'{verb} needs a {what}: infoforge {verb} "..."',
+                             code="usage_error")
+    if len(text) > MAX_QUESTION_CHARS:
+        raise InfoForgeError(
+            f"the question has {len(text):,} characters; at most {MAX_QUESTION_CHARS:,} are "
+            "accepted. Ask about one thing in a few words.", code="usage_error")
+    return text
+
+
 def ensure_kiwix(cfg: Config, session: requests.Session | None = None,
                  notify: Notify = None) -> None:
     """Make sure kiwix-serve answers, starting the container only if needed.
@@ -179,10 +201,7 @@ def search(question: str, *, max_articles: int | None = None, text: bool = False
     here) a dead kiwix is a fast error, never a container start.
     """
     cfg = load_cfg(config, cfg)
-    question = question.strip()
-    if not question:
-        raise InfoForgeError('search needs a query: infoforge search "..."',
-                             code="usage_error")
+    question = check_question(question, "search")
     check_max_articles(max_articles)
     session = session or requests.Session()
     if ensure:
@@ -240,22 +259,22 @@ def ask(question: str, *, strict: bool = True, max_articles: int | None = None,
     An answer that cites none of its sources is refused (exit 4, ``uncited``)
     unless ``strict`` is False.
     """
-    question = question.strip()
     sources: list[retrieve.Source] = []
     loaded: Config | None = cfg
     try:
+        question = check_question(question, "ask")
         loaded = load_cfg(config, cfg)
         return _ask(loaded, question, sources, strict=strict, max_articles=max_articles,
                     ensure=ensure, session=session, notify=notify)
     except InfoForgeError as exc:
-        return _envelope(loaded, exc.exit_code, question, sources, error=error_info(exc))
+        # Not the whole of an over-long or odd question: an error stays readable.
+        shown = str(question)[:200].encode("utf-8", "replace").decode("utf-8")
+        return _envelope(loaded, exc.exit_code, shown, sources, error=error_info(exc))
 
 
 def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: bool,
          max_articles: int | None, ensure: bool, session: requests.Session | None,
          notify: Notify) -> dict:
-    if not question:
-        raise InfoForgeError('ask needs a question: infoforge ask "..."', code="usage_error")
     check_max_articles(max_articles)
 
     # One session for the whole run: retrieval makes a dozen-plus HTTP calls

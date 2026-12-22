@@ -25,7 +25,9 @@ New in v2:
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import chain
 
 import requests
 
@@ -112,6 +114,12 @@ tall wide
 _TITLE_LINKS = frozenset("a an and at by for in of on the to".split())
 MAX_SPAN_WORDS = 6
 
+# Bounds on work, whatever the length of the question.  A pasted text of 1,500
+# words used to be cut into every sub-phrase it has (a million strings, gigabytes
+# of memory) before the list was shortened to MAX_TITLE_PHRASES.
+MAX_PHRASE_WORDS = 8     # longest sub-phrase tried as a title
+MAX_QUERY_WORDS = 32     # words sent to the full-text search and looked for in a text
+
 
 @dataclass
 class Source:
@@ -149,7 +157,10 @@ def keyword_query(question: str) -> str:
         t for t in tokens
         if t.lower() not in _STOPWORDS and t.lower() not in _WEAK_VERBS
     ]
-    return " ".join(keywords) if keywords else question.strip()
+    # The first of many words: a pasted text says what it is about at the start,
+    # and the search joins every word with AND.
+    return " ".join(keywords[:MAX_QUERY_WORDS]) if keywords \
+        else question.strip()[:200]
 
 
 def _is_subject(tokens: list[str], i: int) -> bool:
@@ -225,6 +236,8 @@ def title_phrases(question: str, keywords: str) -> list[str]:
     if len(run) >= 2:
         phrases.append(" ".join(run))
 
+    # Each group is a generator and the loop at the end stops at
+    # MAX_TITLE_PHRASES, so nothing is built that is not looked at.
     for tok in tokens:
         if tok.isascii() and tok.isdigit():
             words = number_to_words(int(tok))
@@ -232,29 +245,31 @@ def title_phrases(question: str, keywords: str) -> list[str]:
                 phrases.append(" ".join(w.capitalize() for w in words.split()))
 
     subject = [_is_subject(tokens, i) for i in range(len(tokens))]
-    spans = []
-    for i in range(len(tokens)):
-        for j in range(i + 2, min(len(tokens), i + MAX_SPAN_WORDS)):
-            inner = lows[i + 1:j]
-            if (subject[i] and subject[j] and any(w in _TITLE_LINKS for w in inner)
-                    and all(subject[k] or lows[k] in _TITLE_LINKS
-                            for k in range(i + 1, j))):
-                spans.append((j - i, " ".join(tokens[i:j + 1])))
-    spans.sort(key=lambda s: -s[0])
-    phrases.extend(text for _, text in spans)
+
+    def spans() -> Iterator[str]:
+        for length in range(min(MAX_SPAN_WORDS, len(tokens)) - 1, 1, -1):
+            for i in range(len(tokens) - length):
+                j = i + length
+                inner = lows[i + 1:j]
+                if (subject[i] and subject[j] and any(w in _TITLE_LINKS for w in inner)
+                        and all(subject[k] or lows[k] in _TITLE_LINKS
+                                for k in range(i + 1, j))):
+                    yield " ".join(tokens[i:j + 1])
 
     lone_verbs = {t.lower() for t, ok in zip(tokens, subject) if not ok}
     if all(w.lower() in lone_verbs for w in keywords.split()):
         lone_verbs = set()   # nothing but verbs: better a guess than no lookup
     kw = keywords.split()
-    for size in range(len(kw), 0, -1):
-        for i in range(len(kw) - size + 1):
-            if size > 1 or kw[i].lower() not in lone_verbs:
-                phrases.append(" ".join(kw[i:i + size]))
+
+    def sub_phrases() -> Iterator[str]:
+        for size in range(min(len(kw), MAX_PHRASE_WORDS), 0, -1):
+            for i in range(len(kw) - size + 1):
+                if size > 1 or kw[i].lower() not in lone_verbs:
+                    yield " ".join(kw[i:i + size])
 
     seen: set[str] = set()
     out: list[str] = []
-    for phrase in phrases:
+    for phrase in chain(phrases, spans(), sub_phrases()):
         key = phrase.lower()
         if key in seen:
             continue
