@@ -5,6 +5,45 @@ versions follow [Semantic Versioning](https://semver.org/). Exit codes and the
 `reason` strings of `ask --json` are a stable contract and have not changed
 since 2.0.0.
 
+## [2.4.0] - 2026-12-23
+
+### Security
+- **A long question could use up the machine's memory.** Every sub-phrase of the question was
+  built before the list was cut: 1,500 words needed more than 2 GB, a few thousand far more. All
+  earlier versions have this fault, on the CLI, the MCP server and the Python API. A question is
+  now limited to 4,000 characters, and the work done on it no longer grows with its length.
+- A fallback without its own `api_key` gets the primary's key only when it is the same server.
+- `~/.netrc` no longer replaces the configured key. A password in `kiwix_url` is no longer
+  copied into citations, and a key or password echoed by the model server is not printed.
+
+### Added
+- `infoforge read` (CLI, API, MCP): the whole text of one article, part by part.
+- Every source carries `archive` and `archive_date`; the answer to a question about "now" says in
+  its text that it comes from a snapshot (`time_sensitive`).
+- `citation_problems` (a citation of something the model was not given), `answer_truncated`,
+  `cited` per source, `truncated` per source.
+- Settings `kiwix_timeout_s`, `total_timeout_s`, `max_tokens`: limits for a whole step, not per
+  byte received.
+
+### Changed
+- Only the articles an answer names are printed under "Citations:"; the others are "Also read".
+- With `--json` every command prints one JSON object on every exit, a crash and a bad flag
+  included.
+- `zimify` skips hidden files (`.env`) and subfolders and says so, and no longer overwrites a
+  file whose converted name collides with another.
+
+### Fixed
+- Refusals that left as answers ("ANSWERED: The sources do not say...", a guess after
+  `NOT_IN_SOURCES:`, a curly apostrophe), and answers taken for refusals ("Penguins cannot be
+  found in the Arctic").
+- A reply that is empty, only reasoning, or cut off before the answer is not an answer.
+- Facts changed on the way to the model: "Height330 m", 10^24 as 1024, table cells in the wrong
+  column, hidden sort keys, numbers cut in half.
+- "What's", "C++", years 2001 to 2009, "Iron maiden" beside "Iron Maiden", and words that never
+  occur together in one article.
+- Other CC BY-SA archives were credited to Wikipedia.
+- The DisPatch add-on returned the start of an extract instead of the passage that matched.
+
 ## [2.3.0] - 2026-12-22
 
 ### Changed

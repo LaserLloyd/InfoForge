@@ -79,6 +79,12 @@ function showAnswer(data) {
     const from = el('p', { className: 'answer__from' }, 'From ');
     cited.forEach((s, i) => from.append(i ? ', ' : '', el('a', { href: s.read || s.url, textContent: s.title })));
     if (cited.length) kids.push(from);
+    for (const problem of data.citation_problems || []) {
+      kids.push(el('div', { className: 'ui-callout ui-callout--warning' }, `Check before you rely on it: the answer ${problem}.`));
+    }
+    if (data.answer_truncated) {
+      kids.push(el('div', { className: 'ui-callout ui-callout--warning' }, 'The answer was cut off and may be incomplete.'));
+    }
     if (data.unsupported_numbers.length) {
       kids.push(el('div', { className: 'ui-callout ui-callout--warning' },
         `Check before you rely on it: ${data.unsupported_numbers.join(', ')} does not appear in the articles that were read.`));

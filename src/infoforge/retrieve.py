@@ -27,24 +27,34 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from itertools import chain
+from itertools import chain, combinations
 
 import requests
 
 from .config import Config
-from .extract import best_window, excerpt, read_article, smart_truncate, stem
+from .extract import (
+    article_prose,
+    article_text,
+    best_window,
+    excerpt,
+    page_title,
+    smart_truncate,
+    stem,
+)
 from .kiwix import (
     Hit,
     SearchFailedError,
     books,
     content_url,
     fetch_page,
-    lookup_title,
+    lookup_titles,
     search,
+    split_content_path,
     suggest,
     url_root,
 )
 from .logging_ import warn
+from .textnorm import unspaced
 
 # Stopwords + question words.  kiwix ANDs every term, so "What is the capital
 # of X and when was it founded?" matches almost nothing until these go.
@@ -70,7 +80,10 @@ won win wins wrote write writes written
 
 # Letters and digits of any script ("Galápagos", "Zürich", "東京"), not
 # underscores; an ASCII-only class split "Galápagos" into "Gal" + "pagos".
-_TOKEN_RE = re.compile(r"[^\W_]+(?:['-][^\W_]+)*")
+# "&", "++" and "#" belong to the word: "AT&T", "C++" and "C#" are not "T" and "C".
+_TOKEN_RE = re.compile(r"[^\W_]+(?:['&-][^\W_]+)*(?:\+\+|#(?!\w))?")
+#: "What's", "they're", "doesn't": the stopword a contraction starts with.
+_CONTRACTION_RE = re.compile(r"(?:n't|'(?:s|re|ll|ve|d|m))$", re.I)
 _TITLE_WORD_RE = re.compile(r"(?:[^\W_]|')+")
 
 # Number-to-words, read year-style, because Wikipedia titles novels and events
@@ -130,6 +143,9 @@ class Source:
     text: str
     score: float = 0.0
     excerpt: str = ""      # the passage closest to the question
+    archive: str = ""                  # display name of the archive it came from
+    archive_date: str | None = None    # the day that archive is a snapshot of
+    truncated: bool = False            # ``text`` is only part of the article
 
 
 class Sources(list):
@@ -152,21 +168,32 @@ def keyword_query(question: str) -> str:
     Falls back to the raw question when stripping would leave nothing — a
     question made entirely of stopwords still deserves an attempt.
     """
-    tokens = _TOKEN_RE.findall(question)
-    keywords = [
-        t for t in tokens
-        if t.lower() not in _STOPWORDS and t.lower() not in _WEAK_VERBS
-    ]
+    keywords = [_CONTRACTION_RE.sub("", t) for t in _tokens(question) if not _is_filler(t)]
     # The first of many words: a pasted text says what it is about at the start,
     # and the search joins every word with AND.
     return " ".join(keywords[:MAX_QUERY_WORDS]) if keywords \
         else question.strip()[:200]
 
 
+def _tokens(question: str) -> list[str]:
+    return _TOKEN_RE.findall(question.replace("\u2019", "'"))
+
+
+def _is_filler(token: str) -> bool:
+    """A word that would only narrow the search: a stopword, also when contracted.
+
+    "What's the tallest tower?" used to require the word "What's" and so found
+    nothing, where "What is" found the article.
+    """
+    low = token.lower()
+    return low.endswith("n't") or any(w in _STOPWORDS or w in _WEAK_VERBS
+                                      for w in (low, _CONTRACTION_RE.sub("", low)))
+
+
 def _is_subject(tokens: list[str], i: int) -> bool:
     """Is token ``i`` what the question is about (not a question verb or measure)?"""
     low = tokens[i].lower()
-    if low in _STOPWORDS or low in _WEAK_VERBS:
+    if _is_filler(tokens[i]):
         return False
     if i > 0 and tokens[i][:1].isupper():
         return True   # capitalised inside the question: part of a name
@@ -179,8 +206,8 @@ def _is_subject(tokens: list[str], i: int) -> bool:
 
 def subject_words(question: str) -> list[str]:
     """The words a question is about, or all its keywords when none stand out."""
-    tokens = _TOKEN_RE.findall(question)
-    words = [t for i, t in enumerate(tokens) if _is_subject(tokens, i)]
+    tokens = _tokens(question)
+    words = [_CONTRACTION_RE.sub("", t) for i, t in enumerate(tokens) if _is_subject(tokens, i)]
     return words or keyword_query(question).split()
 
 
@@ -221,13 +248,13 @@ def title_phrases(question: str, keywords: str) -> list[str]:
     4. contiguous sub-phrases of the keyword query, longest first; a question
        verb is never a title on its own.
     """
-    tokens = _TOKEN_RE.findall(question)
+    tokens = _tokens(question)
     lows = [t.lower() for t in tokens]
     phrases: list[str] = []
 
     run: list[str] = []
     for tok, low in zip(tokens, lows):
-        if low not in _STOPWORDS and low not in _WEAK_VERBS and tok[:1].isupper():
+        if not _is_filler(tok) and tok[:1].isupper():
             run.append(tok)
         else:
             if len(run) >= 2:
@@ -239,7 +266,10 @@ def title_phrases(question: str, keywords: str) -> list[str]:
     # Each group is a generator and the loop at the end stops at
     # MAX_TITLE_PHRASES, so nothing is built that is not looked at.
     for tok in tokens:
-        if tok.isascii() and tok.isdigit():
+        if tok.endswith("'s") and tok[:1].isupper() and not _is_filler(tok):
+            phrases.append(tok)          # "McDonald's" is a title
+        # 2001 to 2009 are not read "twenty one": that is another article.
+        if tok.isascii() and tok.isdigit() and not 2000 <= int(tok) <= 2009:
             words = number_to_words(int(tok))
             if " " in words:
                 phrases.append(" ".join(w.capitalize() for w in words.split()))
@@ -314,7 +344,7 @@ def _terms(keywords: str) -> list[str]:
     out: list[str] = []
     for word in keywords.split():
         low = word.lower()
-        if len(low) > 2 and low not in seen:
+        if (len(low) > 2 or unspaced(low) or not low.isalpha()) and low not in seen:
             seen.add(low)
             out.append(low)
     return out
@@ -390,11 +420,14 @@ def rank_hits(hits: list[Hit], keywords: str, phrases: list[str],
     The sort is stable on the incoming order, so kiwix's own relevance
     ordering survives as the tiebreaker between equally-scoring hits.
     """
-    deduped: dict[str, Hit] = {}
+    # The title is part of the identity: "Iron Maiden" and "Iron maiden" are two
+    # articles whose addresses differ only in capitals.
+    deduped: dict[tuple[str, str], Hit] = {}
     for hit in hits:
-        existing = deduped.get(hit.key)
+        identity = (hit.key.lower(), hit.title)
+        existing = deduped.get(identity)
         if existing is None:
-            deduped[hit.key] = hit
+            deduped[identity] = hit
         elif hit.from_suggest and not existing.from_suggest:
             # Same article reached two ways: keep the suggest provenance (it
             # is the stronger signal) but keep any snippet we already have.
@@ -431,11 +464,14 @@ def gather_hits(cfg: Config, question: str,
         # 1. exact-title lookups first.
         found = 0
         for phrase in phrases:
-            hit = (lookup_title(cfg, book, phrase, session=session, errors=errors)
-                   or suggest(cfg, book, phrase, session=session, errors=errors))
-            if hit:
+            named = lookup_titles(cfg, book, phrase, session=session, errors=errors)
+            if not named:
+                guess = suggest(cfg, book, phrase, session=session, errors=errors)
+                named = [guess] if guess else []
+            for hit in named:
                 hit.phrase = phrase
                 hits.append(hit)
+            if named:
                 found += 1
                 if found >= MAX_SUGGEST_HITS:
                     break
@@ -455,6 +491,13 @@ def gather_hits(cfg: Config, question: str,
             if tight and tight != keywords:
                 pool = search(cfg, book, tight, cfg.search_pool, session=session,
                               errors=errors) or pool
+
+            # 4. still nothing: any two of the three.  "company bankrupt 2001"
+            #    misses "In 2001 Enron went bankrupt".
+            words = ranked_words[:3]
+            for pair in combinations(words, 2) if not pool and len(words) == 3 else ():
+                pool += search(cfg, book, " ".join(pair), cfg.search_pool, session=session,
+                               errors=errors)
 
         hits.extend(pool)
 
@@ -524,21 +567,20 @@ def retrieve(cfg: Config, question: str, max_articles: int | None = None,
     stubs: list[tuple[float, int, Hit, str, str]] = []
     seen: dict[str, int] = {}
     for index, hit in enumerate(ranked):
-        page = fetch_page(cfg, hit.url, session=session)
+        page = fetch_page(cfg, hit.url, session=session, errors=errors)
         if page is None:
             continue
-        article = read_article(page.html)
-        text = article.text
+        text = article_text(page.html)
         if not text:
             continue
         real = Hit(url=page.url.removeprefix(url_root(cfg)), title=hit.title)
         if real.key != hit.key or hit.from_suggest:
-            real.title = article.title or hit.title
+            real.title = page_title(page.html) or hit.title
         if real.key in seen:
             continue
         seen[real.key] = index
         _, share = best_window(text, aim.split(), 400)
-        row = (hit.score + _SCORE_PASSAGE * share, index, real, text, article.prose)
+        row = (hit.score + _SCORE_PASSAGE * share, index, real, text, page.html)
         # A disambiguation page ("X may refer to ...") grounds nothing: used
         # only when there is no real article at all.
         (stubs if _DISAMBIG_BODY.search(text[:400]) else opened).append(row)
@@ -549,6 +591,12 @@ def retrieve(cfg: Config, question: str, max_articles: int | None = None,
     if errors:
         warn("part of the search failed, so better articles may be missing: "
              + "; ".join(dict.fromkeys(errors)))
+    served = {b.name: b.date for b in books(cfg, session=session) or []}
+    names = {z.books_name: z.name for z in cfg.enabled_zims}
+
+    def origin(hit: Hit) -> dict:
+        book = split_content_path(hit.url, url_root(cfg))[0] or ""
+        return {"archive": names.get(book, book), "archive_date": served.get(book) or None}
     best = sorted(opened, key=lambda r: (-r[0], r[1])) or stubs[:1]
     return Sources((
         Source(
@@ -556,7 +604,9 @@ def retrieve(cfg: Config, question: str, max_articles: int | None = None,
             url=content_url(cfg, hit.url),
             text=smart_truncate(text, cfg.max_chars, aim),
             score=round(score, 2),
-            excerpt=excerpt(prose, aim),
+            excerpt=excerpt(article_prose(markup), aim),
+            truncated=len(text) > cfg.max_chars,
+            **origin(hit),
         )
-        for score, _, hit, text, prose in best[:want]
+        for score, _, hit, text, markup in best[:want]
     ), dict.fromkeys(errors))

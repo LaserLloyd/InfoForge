@@ -51,6 +51,22 @@ infoforge search question [question ...] [--json] [--text] [--no-ensure] [--max-
 | `--no-ensure` | never create/start the kiwix container: fail fast (exit 2, code kiwix_unreachable) if kiwix-serve is down |  |
 | `--max-articles` `N` | override max_articles from the config |  |
 
+## `infoforge read`
+
+Print one article's text, by exact title or url.
+
+```text
+infoforge read article [article ...] [--json] [--offset N] [--max-chars N] [--no-ensure]
+```
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `article` | the article's exact title, or a url from a search result |  |
+| `--json` | machine-readable output |  |
+| `--offset` `N` | start at character N (next_offset of the previous part) |  |
+| `--max-chars` `N` | characters to print (default: max_chars; at most 50000) |  |
+| `--no-ensure` | never create/start the kiwix container: fail fast if it is down |  |
+
 ## `infoforge serve`
 
 Kiwix-serve container lifecycle.

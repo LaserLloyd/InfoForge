@@ -44,6 +44,7 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 | [`update_failed`](#update_failed) | 2 | `infoforge zim update` stopped. The archive in use was kept or put back. |
 | [`zimify_failed`](#zimify_failed) | 2 | `infoforge zimify` could not prepare or build the archive. |
 | [`no_sources`](#no_sources) | 3 | Retrieval found nothing relevant, so nothing was answered. |
+| [`article_not_found`](#article_not_found) | 3 | `infoforge read`: no article has that title. |
 | [`uncited`](#uncited) | 4 | The answer cited none of the sources it was given, so it is refused (`--allow-uncited` accepts it). |
 | [`llm_unreachable`](#llm_unreachable) | 5 | Every LLM endpoint in the chain was unreachable. |
 | [`not_in_sources`](#not_in_sources) | 6 | Articles were found but the model says they do not contain the answer. |
@@ -181,6 +182,13 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 - **What happened:** Retrieval found nothing relevant, so nothing was answered.
 - **Message:** No sources found for the question.
 - **Fix:** Try fewer/plainer keywords, or run `infoforge doctor` to confirm the ZIM is being served.
+
+### article_not_found
+
+- **Exit:** 3 (`reason`: `no_sources`)
+- **What happened:** `infoforge read`: no article has that title.
+- **Message:** No article has that title.
+- **Fix:** Titles must match exactly; `infoforge search` finds articles by their content.
 
 ### uncited
 

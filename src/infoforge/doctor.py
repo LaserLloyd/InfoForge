@@ -20,6 +20,7 @@ import yaml
 from . import corpus, keys, kiwix
 from .config import Config, ConfigError, redact_url
 from .config import load as load_config
+from .deadline import BoundedSession
 from .errors import info_for_code
 
 
@@ -80,7 +81,7 @@ def render(report: dict) -> str:
 def _check_llm(report: Report, cfg: Config, label: str, endpoint, timeout: float,
                session: requests.Session | None = None) -> None:
     """A tiny GET /models — cheap, and it does not spin up a model."""
-    get = (session or requests).get
+    get = (session or BoundedSession(30)).get
     headers = {}
     if endpoint.api_key:
         headers["Authorization"] = f"Bearer {endpoint.api_key}"

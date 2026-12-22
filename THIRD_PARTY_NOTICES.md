@@ -2,7 +2,7 @@
 
 InfoForge itself is released under MIT No Attribution (MIT-0; see [LICENSE](LICENSE)). It uses, or invokes,
 the components below. Versions are those pinned in `uv.lock` at the time of
-release 2.3.0; `uv.lock` is authoritative, and each component's own licence text
+release 2.4.0; `uv.lock` is authoritative, and each component's own licence text
 ships with its package.
 
 ## Python dependencies (installed with InfoForge)
@@ -20,7 +20,7 @@ ships with its package.
 
 | Package | Version | Licence |
 |---|---|---|
-| mcp (and mcp-types) | 2.3.0 | MIT |
+| mcp (and mcp-types) | 2.4.0 | MIT |
 | pydantic, pydantic-core | 2.14.1 / 2.50.1 | MIT |
 | starlette | 1.8.0 | BSD-3-Clause |
 | uvicorn | 0.54.0 | BSD-3-Clause |

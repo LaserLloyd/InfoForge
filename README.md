@@ -29,7 +29,8 @@ Ask questions against an offline copy of Wikipedia and get answers with citation
 **A page to read in.** `infoforge web` serves a small page for phone and desktop: ask, see the passages, open the article. It answers on your own machine only, unless you say otherwise.
 
 **Additionally:**
-- Search only, without a model: `infoforge search` ([CLI](docs/guide.md#the-cli))
+- Search only, without a model: `infoforge search`; one whole article: `infoforge read "Emu War"` ([CLI](docs/guide.md#the-cli))
+- Every source carries the date of the archive, and an answer about "now" says it is a snapshot
 - Health check for every link in the chain: `infoforge doctor`, and a one-line `infoforge health` for a timer that can restart a dead library by itself
 - Keep the archive current: `infoforge zim update --go` downloads the newest dump, verifies it, switches over, and puts the old one back if the new one does not answer ([updating](docs/guide.md#keeping-the-library-current))
 - Keys by name, never shown: `infoforge keys` ([keys](docs/guide.md#keys))
@@ -73,7 +74,7 @@ You should see an answer followed by a list of cited articles and a licence line
 | [How it works](docs/overview.md) | The pipeline and why there is no vector store |
 | [CLI reference](docs/reference/cli.md), [config](docs/reference/config.md), [errors](docs/reference/errors.md), [MCP tools](docs/reference/mcp.md) | Generated from the code |
 | [Containers](docs/deploy/docker.md) | Running InfoForge in Docker |
-| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.3.0 |
+| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.4.0 |
 
 ## How it compares
 

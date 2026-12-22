@@ -84,7 +84,7 @@ SETTINGS: tuple[Setting, ...] = (
             "advanced", "llm"),
     Setting("fallbacks", "list", [], "Endpoints `{model_id, base_url, api_key}` tried in order "
             "when the primary is unreachable (connection error / 5xx). An omitted api_key "
-            "inherits the primary's. Via the environment this is a JSON list.",
+            "inherits the primary's when it is the same server. Via the environment this is a JSON list.",
             "advanced", "llm"),
     Setting("kiwix_bind", "string", "127.0.0.1", "Host address the kiwix container publishes "
             "on. Keep it on loopback unless you mean to serve the whole library to the "
@@ -118,6 +118,12 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("timeout_s", "integer", 180, "Timeout in seconds for LLM requests only. The "
             "kiwix HTTP timeouts are fixed (20 s search, 15 s suggest, 30 s fetch).",
             "advanced", "llm", minimum=1),
+    Setting("kiwix_timeout_s", "integer", 60, "Longest a whole lookup (all its searches and "
+            "articles together) may take, in seconds.", "advanced", "retrieval", minimum=1),
+    Setting("total_timeout_s", "integer", 600, "Longest the answering step may take, over all "
+            "endpoints and waits together, in seconds.", "advanced", "llm", minimum=1),
+    Setting("max_tokens", "integer", 2048, "Longest reply the model may write. A reply cut "
+            "off before it answers is not used.", "advanced", "llm", minimum=1),
     Setting("hold_wait_s", "integer", 300, "Seconds to wait out an endpoint that answers "
             "busy (HTTP 503/429, e.g. StudioForge priority_hold) before moving to the "
             "next fallback. 0 fails straight through.", "advanced", "llm", minimum=0),

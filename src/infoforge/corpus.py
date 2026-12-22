@@ -36,7 +36,7 @@ import yaml
 from . import kiwix
 from .config import Config, Zim
 from .errors import InfoForgeError
-from .extract import read_article
+from .extract import article_text, page_title
 from .logging_ import event, log_path, note
 
 CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries"
@@ -132,12 +132,11 @@ def probe(cfg: Config, book: str, session: requests.Session | None = None,
             problems.append(f"HTTP {resp.status_code} for a random article")
             continue
         page = kiwix.fetch_page(cfg, where.removeprefix(kiwix.url_root(cfg)), session=session)
-        article = read_article(page.html) if page else None
-        if article is None or not article.text:
+        if page is None or not article_text(page.html):
             problems.append("a random article opened empty")
             continue
         opened += 1
-        title = article.title or urllib.parse.unquote(
+        title = page_title(page.html) or urllib.parse.unquote(
             where.rsplit("/", 1)[-1]).replace("_", " ")
         words = [w for w in re.findall(r"[^\W_]+", title) if len(w) > 2]
         if words and kiwix.search(cfg, book, " ".join(words[:4]), 5, session=session,

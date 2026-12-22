@@ -157,6 +157,10 @@ _ROWS = (
           "No sources found for the question.",
           "Try fewer/plainer keywords, or run `infoforge doctor` to confirm the "
           "ZIM is being served."),
+    _spec("article_not_found", EXIT_NO_GROUNDING,
+          "`infoforge read`: no article has that title.",
+          "No article has that title.",
+          "Titles must match exactly; `infoforge search` finds articles by their content."),
     _spec("uncited", EXIT_CITATION,
           "The answer cited none of the sources it was given, so it is refused "
           "(`--allow-uncited` accepts it).",
@@ -232,6 +236,13 @@ class NoGroundingError(InfoForgeError):
 
     exit_code = EXIT_NO_GROUNDING
     code = "no_sources"
+
+
+class InternalError(InfoForgeError):
+    """A crash inside InfoForge, in the same shape as every other failure."""
+
+    exit_code = EXIT_FAILED
+    code = "internal_error"
 
 
 class LLMUnreachableError(InfoForgeError):

@@ -66,8 +66,9 @@ DESCRIPTION = (
     "Look something up in the offline Wikipedia copy on this machine. Returns the "
     "most relevant article extracts with their titles and URLs. Use it for factual "
     "questions (people, places, events, science, definitions) and cite the article "
-    "title in your answer. If it reports no articles, say the library does not "
-    "cover it rather than answering from memory."
+    "title in your answer. The copy is a snapshot: each result gives its date, so say "
+    "that date for anything that may have changed. If it reports no articles, say the "
+    "library does not cover it rather than answering from memory."
 )
 
 PARAMETERS: dict[str, Any] = {
@@ -96,30 +97,42 @@ def _clean_count(raw: Any) -> int:
 
 def _lookup(query: str, max_articles: int) -> Any:
     """Blocking search -> the text the model reads (a failure via :func:`_failure`)."""
-    from infoforge import api
-    from infoforge.errors import InfoForgeError, spec_for
+    from dataclasses import replace
 
+    from infoforge import api
+    from infoforge.errors import spec_for
+    from infoforge.extract import clip
+
+    budget = max(400, RESULT_CHARS // max(1, max_articles))
     try:
-        cfg = api.load_cfg()
+        # Cut to the budget by InfoForge itself, which keeps the passages that
+        # match the query: the first characters of a longer extract lose exactly
+        # the part it was extended for.
+        cfg = replace(api.load_cfg(), max_chars=budget, kiwix_timeout_s=TIMEOUT_S - 2)
         result = api.search(query, max_articles=max_articles, text=True,
                             ensure=False, cfg=cfg)
-    except InfoForgeError as exc:
-        if exc.code == "no_sources":
+    except Exception as exc:
+        code = getattr(exc, "code", "internal_error")
+        if code == "no_sources":
             return _failure(f"No articles found for {query!r} in the offline library.",
                             "wiki_search: no articles")
         # The catalog's generic fix, not the exception text: no paths or hosts.
-        spec = spec_for(exc.code, exc.exit_code)
-        return _failure(f"Offline Wikipedia is unavailable ({spec.code}). {spec.fix}",
+        spec = spec_for(code, getattr(exc, "exit_code", 1))
+        return _failure(f"Offline Wikipedia is unavailable ({spec.code}). {spec.fix} This says "
+                        "nothing about whether the library covers the topic.",
                         "wiki_search unavailable")
 
     sources = result["sources"]
-    budget = max(400, RESULT_CHARS // max(1, len(sources)))
     blocks = []
+    if result.get("search_errors"):
+        blocks.append("Note: part of the search failed, so better articles may be missing.")
     for i, src in enumerate(sources, 1):
         text = src.get("text", "")
         if len(text) > budget:
-            text = text[:budget].rsplit(" ", 1)[0] + " ..."
-        blocks.append(f"[{i}] {src['title']} ({src['url']})\n{text}")
+            text = clip(text, budget) + " …"
+        when = src.get("archive_date")
+        blocks.append(f"[{i}] {src['title']} ({src['url']})"
+                      + (f", snapshot of {when}" if when else "") + f"\n{text}")
     credit = api.attribution_for(cfg, sources)
     return "\n\n".join(blocks) + (f"\n\nAttribution: {credit}" if credit else "")
 
@@ -135,8 +148,8 @@ async def wiki_search(args: dict) -> Any:
         return await asyncio.wait_for(
             asyncio.to_thread(_lookup, query, count), timeout=TIMEOUT_S)
     except TimeoutError:
-        return _failure("The offline Wikipedia lookup timed out; try again or answer "
-                        "without it.", "wiki_search timed out")
+        return _failure("The offline Wikipedia lookup timed out, so nothing is known about "
+                        "what it covers. Try again, or say that the lookup failed.", "wiki_search timed out")
 
 
 def _summary(args: dict) -> str:

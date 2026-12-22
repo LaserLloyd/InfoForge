@@ -15,8 +15,10 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `api_key` | string, secret | `""` | basic | `INFOFORGE_API_KEY` | Bearer token for the LLM endpoint. The Authorization header is omitted entirely when empty. Prefer the INFOFORGE_API_KEY environment variable over plaintext in the file. |
 | `api_key_file` | string | `""` | advanced | `INFOFORGE_API_KEY_FILE` | Where to read the key from when api_key is empty, for a machine that keeps its keys in one managed file: `/path/to/file` (the whole file is the key) or `/path/to/keys.env#NAME` (one NAME=value line). Read on every run, so a rotated key needs no change here. |
 | `studioforge` | boolean | `False` | advanced | `INFOFORGE_STUDIOFORGE` | Set true when base_url is a StudioForge server: chat bodies then carry its scheduling `priority` field and client header. |
-| `fallbacks` | list | `[]` | advanced | `INFOFORGE_FALLBACKS` | Endpoints `{model_id, base_url, api_key}` tried in order when the primary is unreachable (connection error / 5xx). An omitted api_key inherits the primary's. Via the environment this is a JSON list. |
+| `fallbacks` | list | `[]` | advanced | `INFOFORGE_FALLBACKS` | Endpoints `{model_id, base_url, api_key}` tried in order when the primary is unreachable (connection error / 5xx). An omitted api_key inherits the primary's when it is the same server. Via the environment this is a JSON list. |
 | `timeout_s` | integer, >= 1 | `180` | advanced | `INFOFORGE_TIMEOUT_S` | Timeout in seconds for LLM requests only. The kiwix HTTP timeouts are fixed (20 s search, 15 s suggest, 30 s fetch). |
+| `total_timeout_s` | integer, >= 1 | `600` | advanced | `INFOFORGE_TOTAL_TIMEOUT_S` | Longest the answering step may take, over all endpoints and waits together, in seconds. |
+| `max_tokens` | integer, >= 1 | `2048` | advanced | `INFOFORGE_MAX_TOKENS` | Longest reply the model may write. A reply cut off before it answers is not used. |
 | `hold_wait_s` | integer, >= 0 | `300` | advanced | `INFOFORGE_HOLD_WAIT_S` | Seconds to wait out an endpoint that answers busy (HTTP 503/429, e.g. StudioForge priority_hold) before moving to the next fallback. 0 fails straight through. |
 
 ## Kiwix
@@ -38,6 +40,7 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `max_articles` | integer, >= 1 | `5` | basic | `INFOFORGE_MAX_ARTICLES` | How many reranked articles are fetched and fed to the model (CLI: --max-articles). |
 | `max_chars` | integer, >= 1 | `8000` | advanced | `INFOFORGE_MAX_CHARS` | Characters of article text per source after keyword-aware truncation. |
 | `search_pool` | integer, >= 1 | `15` | advanced | `INFOFORGE_SEARCH_POOL` | Full-text hits pulled per ZIM before reranking. |
+| `kiwix_timeout_s` | integer, >= 1 | `60` | advanced | `INFOFORGE_KIWIX_TIMEOUT_S` | Longest a whole lookup (all its searches and articles together) may take, in seconds. |
 
 ## Web
 

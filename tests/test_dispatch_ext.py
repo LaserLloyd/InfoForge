@@ -176,7 +176,7 @@ def test_results_stay_under_the_budget(config_file, monkeypatch):
     out = run(ext.wiki_search({"query": "x", "max_articles": 5}))
     body = out.split("\n\nAttribution:")[0]
     assert len(body) <= ext.RESULT_CHARS + 5 * 100
-    assert out.count(" ...") == 5
+    assert out.count("…") == 5
 
 
 def test_a_slow_lookup_times_out_politely(monkeypatch):

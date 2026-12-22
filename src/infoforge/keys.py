@@ -26,6 +26,7 @@ import requests
 import yaml
 
 from .config import Config, Endpoint, redact_url
+from .deadline import BoundedSession
 from .errors import ConfigError
 from .logging_ import log_path
 
@@ -123,7 +124,7 @@ def test(cfg: Config, name: str, session: requests.Session | None = None) -> dic
     shown = redact_url(endpoint.base_url)
     result = {"name": name, "used_for": shown, "where": _where(cfg, i)}
     try:
-        code = (session or requests).get(endpoint.models_url, headers=headers,
+        code = (session or BoundedSession(30)).get(endpoint.models_url, headers=headers,
                                          timeout=min(cfg.timeout_s, 15)).status_code
     except requests.exceptions.RequestException as exc:
         return {**result, "ok": False, "state": UNREACHABLE,

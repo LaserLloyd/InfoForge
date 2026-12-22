@@ -7,6 +7,9 @@
       "score": 12.0,
       "chars": 15,
       "excerpt": "",
+      "archive": "",
+      "archive_date": null,
+      "truncated": false,
       "text": "1932 operation."
     },
     {
@@ -15,7 +18,11 @@
       "score": 3.25,
       "chars": 18,
       "excerpt": "",
+      "archive": "",
+      "archive_date": null,
+      "truncated": false,
       "text": "line1\nline2 \u2014 dash"
     }
-  ]
+  ],
+  "time_sensitive": false
 }

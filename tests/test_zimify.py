@@ -176,3 +176,46 @@ def test_default_title_from_folder_name_is_validated(tmp_path, monkeypatch):
     (src / "a.html").write_text("<p>x</p>", encoding="utf-8")
     with pytest.raises(ZimifyError, match="title"):
         zimify(src, tmp_path / "o.zim")
+
+
+# ------------------------------------------------- nothing is lost or leaked
+
+def _pandoc(monkeypatch):
+    def run(argv, **kwargs):
+        from pathlib import Path
+        src, out = Path(argv[-3]), Path(argv[-1])
+        out.write_text(f"<p>from {src.name}</p>", encoding="utf-8")
+    monkeypatch.setattr(zimify_mod.subprocess, "run", run)
+    monkeypatch.setattr(zimify_mod, "_have", lambda tool: tool == "pandoc")
+
+
+def test_files_that_end_up_with_the_same_name_are_all_kept(tmp_path, monkeypatch):
+    # notes.md -> notes.html replaced notes.html, and any index was overwritten.
+    src = tmp_path / "docs"
+    src.mkdir()
+    for name in ("notes.md", "notes.html", "index.html", "a#b.html"):
+        (src / name).write_text(f"<p>{name}</p>", encoding="utf-8")
+    _pandoc(monkeypatch)
+    prep = zimify(src, tmp_path / "out.zim")["prep_dir"]
+    assert (prep / "notes.html").read_text(encoding="utf-8") == "<p>notes.html</p>"
+    assert (prep / "notes-2.html").read_text(encoding="utf-8") == "<p>from notes.md</p>"
+    assert (prep / "index-2.html").read_text(encoding="utf-8") == "<p>index.html</p>"
+    index = (prep / "index.html").read_text(encoding="utf-8")
+    assert 'href="notes-2.html"' in index and 'href="index-2.html"' in index
+    assert 'href="a%23b.html"' in index
+
+
+def test_hidden_files_are_left_out_and_everything_left_out_is_reported(docs, tmp_path,
+                                                                       monkeypatch):
+    monkeypatch.setattr(zimify_mod, "_have", lambda tool: False)
+    (docs / ".env").write_text("SECRET=1", encoding="utf-8")
+    (docs / "chapter").mkdir()
+    report = zimify(docs, tmp_path / "out.zim")
+    assert not (report["prep_dir"] / ".env").exists()
+    assert report["files"] == 2 and report["skipped"] == [".env", "chapter/"]
+
+
+def test_a_folder_with_only_subfolders_says_why_there_is_nothing(tmp_path):
+    (tmp_path / "docs" / "chapter").mkdir(parents=True)
+    with pytest.raises(ZimifyError, match="no files.*chapter/.*subfolders"):
+        zimify(tmp_path / "docs", tmp_path / "out.zim")

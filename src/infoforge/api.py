@@ -25,7 +25,10 @@ Conventions
 from __future__ import annotations
 
 import time
+import traceback
+import urllib.parse
 from collections.abc import Callable
+from pathlib import Path
 
 import requests
 
@@ -33,9 +36,10 @@ from . import answer as answer_mod
 from . import config as config_mod
 from . import corpus as corpus_mod
 from . import doctor as doctor_mod
+from . import extract, kiwix, retrieve, settings_schema, staleness
 from . import keys as keys_mod
-from . import kiwix, retrieve, settings_schema
 from .config import Config
+from .deadline import BoundedSession
 from .errors import (
     EXIT_CITATION,
     EXIT_NOT_IN_SOURCES,
@@ -43,11 +47,13 @@ from .errors import (
     REASON_BY_EXIT,
     REASON_OTHER,
     InfoForgeError,
+    InternalError,
     NoGroundingError,
     error_info,
     info_for_code,
 )
 from .logging_ import event, note, question_fields
+from .textnorm import clean_line
 
 CATALOG_URL = corpus_mod.CATALOG_URL
 
@@ -91,8 +97,8 @@ def check_question(question: object, verb: str) -> str:
     if not isinstance(question, str):
         raise InfoForgeError(f"{verb} needs text, got {type(question).__name__}",
                              code="usage_error")
-    # A lone surrogate (half an emoji, a badly decoded argument) cannot be sent.
-    text = question.encode("utf-8", "replace").decode("utf-8").strip()
+    # One printable line: no control characters, no half of an emoji.
+    text = clean_line(question)
     if not text:
         what = "query" if verb == "search" else "question"
         raise InfoForgeError(f'{verb} needs a {what}: infoforge {verb} "..."',
@@ -116,7 +122,7 @@ def ensure_kiwix(cfg: Config, session: requests.Session | None = None,
         return
     if not kiwix.podman_available():
         raise kiwix.KiwixError(
-            f"nothing answers at {cfg.kiwix_url} and podman is not installed to start "
+            f"nothing answers at {cfg.kiwix_public_url} and podman is not installed to start "
             "kiwix-serve",
             code="kiwix_unreachable",
         )
@@ -130,7 +136,7 @@ def ensure_kiwix(cfg: Config, session: requests.Session | None = None,
             return
         time.sleep(0.5)
     raise kiwix.KiwixError(
-        f"kiwix container is {result['state']} but nothing answers at {cfg.kiwix_url}\n"
+        f"kiwix container is {result['state']} but nothing answers at {cfg.kiwix_public_url}\n"
         "  Check `infoforge serve status` and `podman logs infoforge-kiwix`.",
         code="kiwix_unreachable",
     )
@@ -140,7 +146,7 @@ def require_kiwix(cfg: Config, session: requests.Session | None = None) -> None:
     """Fail fast (no podman, no waiting) when kiwix-serve does not answer."""
     if not kiwix.is_up(cfg, session=session, timeout=NO_ENSURE_PROBE_S):
         raise kiwix.KiwixError(
-            f"kiwix-serve does not answer at {cfg.kiwix_url}\n"
+            f"kiwix-serve does not answer at {cfg.kiwix_public_url}\n"
             "  Start it with `infoforge serve start`, or point kiwix_url at a running "
             "kiwix-serve.",
             code="kiwix_unreachable",
@@ -151,10 +157,16 @@ def _licensed(cfg: Config, sources: list[retrieve.Source]) -> list[tuple[retriev
     return [(s, cfg.license_for_url(s.url)) for s in sources]
 
 
-def source_rows(cfg: Config, sources: list[retrieve.Source]) -> list[dict]:
-    """The ``sources`` rows of an ``ask`` envelope (title, url, score, license)."""
+def _origin(source: retrieve.Source) -> dict:
+    return {"archive": source.archive, "archive_date": source.archive_date}
+
+
+def source_rows(cfg: Config, sources: list[retrieve.Source],
+                cited: list[str] | None = None) -> list[dict]:
+    """The ``sources`` rows of an ``ask`` envelope; ``cited`` = titles the answer names."""
     return [{"title": s.title, "url": s.url, "score": s.score, "license": lic,
-             "excerpt": s.excerpt}
+             "excerpt": s.excerpt, **_origin(s),
+             **({} if cited is None else {"cited": s.title in cited})}
             for s, lic in _licensed(cfg, sources)]
 
 
@@ -172,20 +184,46 @@ def attribution_for(cfg: Config, rows: list[dict]) -> str:
     as such rather than silently attributed.
     """
     by_license: dict[str, list[str]] = {}
+    wikimedia: dict[str, bool] = {}
     for row in rows:
-        by_license.setdefault(cfg.license_for_url(row["url"]), []).append(row["title"])
+        lic = cfg.license_for_url(row["url"])
+        by_license.setdefault(lic, []).append(row["title"])
+        # Other CC BY-SA archives (Stack Exchange, your own) are not Wikipedia.
+        wikimedia[lic] = wikimedia.get(lic, True) and cfg.is_wikimedia_url(row["url"])
     parts = []
     for lic, titles in by_license.items():
         names = ", ".join(titles)
         if lic == config_mod.LICENSE_UNKNOWN:
             parts.append(f"{names}: licence unknown (check the ZIM's metadata before reuse).")
-        elif lic.upper().startswith("CC BY-SA"):
+        elif lic.upper().startswith("CC BY-SA") and wikimedia[lic]:
             parts.append(f"{names}: from Wikipedia and sister projects, licensed {lic} "
                          f"({CC_BY_SA_URL}); contributors are credited in each article's "
                          "page history.")
         else:
             parts.append(f"{names}: licensed {lic}.")
     return " ".join(parts)
+
+
+def _restart_clock(session, seconds: float) -> None:
+    """A new time limit for the next step (a caller's own session has none)."""
+    if isinstance(session, BoundedSession):
+        session.limit_to(seconds)
+
+
+def failure(exc: BaseException, **extra) -> dict:
+    """The envelope of a failed call: one shape for the CLI, MCP and the API.
+
+    A crash inside InfoForge is ``internal_error`` with the place, not a
+    traceback, and never the text of a request (it may hold a password).
+    """
+    if not isinstance(exc, InfoForgeError):
+        where = traceback.extract_tb(exc.__traceback__)[-1:]
+        at = f" at {Path(where[0].filename).name}:{where[0].lineno}" if where else ""
+        event("crash", error_type=type(exc).__name__, at=at)
+        exc = InternalError(f"InfoForge hit an unexpected error: {type(exc).__name__}{at}")
+    return {"ok": False, "exit_code": exc.exit_code,
+            "reason": REASON_BY_EXIT.get(exc.exit_code, REASON_OTHER),
+            "error": error_info(exc), **extra}
 
 
 # -------------------------------------------------------------------- search
@@ -203,9 +241,10 @@ def search(question: str, *, max_articles: int | None = None, text: bool = False
     cfg = load_cfg(config, cfg)
     question = check_question(question, "search")
     check_max_articles(max_articles)
-    session = session or requests.Session()
+    session = session or BoundedSession(cfg.kiwix_timeout_s)
     if ensure:
         ensure_kiwix(cfg, session=session)
+        _restart_clock(session, cfg.kiwix_timeout_s)
     else:
         require_kiwix(cfg, session=session)
     sources = retrieve.retrieve(cfg, question, max_articles=max_articles, session=session)
@@ -216,23 +255,98 @@ def search(question: str, *, max_articles: int | None = None, text: bool = False
     rows = []
     for s in sources:
         row = {"title": s.title, "url": s.url, "score": s.score, "chars": len(s.text),
-               "excerpt": s.excerpt}
+               "excerpt": s.excerpt, **_origin(s), "truncated": s.truncated}
         if text:
             # The extracted article text itself (already cut to max_chars
             # around the question's keywords), for a caller that answers with
             # its own model instead of `ask`.
             row["text"] = s.text
         rows.append(row)
-    out = {"query": question, "sources": rows}
+    out = {"query": question, "sources": rows,
+           "time_sensitive": staleness.is_time_sensitive(question)}
     if getattr(sources, "errors", None):
         out["search_errors"] = sources.errors
     return out
 
 
+# ---------------------------------------------------------------------- read
+
+#: Most text one ``read`` returns; ask again from ``next_offset`` for more.
+MAX_READ_CHARS = 50_000
+
+
+def read(article: str, *, offset: int = 0, max_chars: int | None = None,
+         ensure: bool = False, config: str | None = None, cfg: Config | None = None,
+         session: requests.Session | None = None) -> dict:
+    """One article's text from ``offset``, by exact title or by a result's URL.
+
+    ``search`` returns extracts around the query; this gets the rest.  Only the
+    path of a URL is used, and only for a configured archive, so it cannot be
+    pointed at another server.  ``next_offset`` is None at the end.
+    """
+    article = check_question(article, "read")
+    cfg = load_cfg(config, cfg)
+    for name, value, low in (("offset", offset, 0), ("max_chars", max_chars or 1, 1)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < low:
+            raise InfoForgeError(f"{name} must be an integer >= {low}, got {value!r}",
+                                 code="usage_error")
+    session = session or BoundedSession(cfg.kiwix_timeout_s)
+    if ensure:
+        ensure_kiwix(cfg, session=session)
+        _restart_clock(session, cfg.kiwix_timeout_s)
+    else:
+        require_kiwix(cfg, session=session)
+
+    errors: list[str] = []
+    hits = _find_article(cfg, article, session, errors)
+    page = kiwix.fetch_page(cfg, hits[0].url, session=session, errors=errors) if hits else None
+    if page is None:
+        if errors:
+            raise kiwix.SearchFailedError("the article could not be looked up, so it may well "
+                                          "exist: " + "; ".join(dict.fromkeys(errors)))
+        raise NoGroundingError(f"no article is called {article[:200]!r}; `search` finds "
+                               "articles by their content", code="article_not_found")
+    text = extract.article_text(page.html)
+    if offset and offset >= len(text):
+        raise InfoForgeError(f"offset {offset} is past the end of the article "
+                             f"({len(text)} characters)", code="usage_error")
+    piece = extract.clip(text[offset:], min(max_chars or cfg.max_chars, MAX_READ_CHARS))
+    end = offset + len(piece)
+    url = kiwix.content_url(cfg, page.url)
+    book = kiwix.split_content_path(page.url, kiwix.url_root(cfg))[0]
+    row = {"title": extract.page_title(page.html) or hits[0].title, "url": url}
+    event("read", chars=len(piece))
+    return {**row, "text": piece, "offset": offset,
+            "next_offset": end if end < len(text) else None, "total_chars": len(text),
+            "archive": next((z.name for z in cfg.enabled_zims if z.books_name == book), book),
+            "archive_date": next((b.date for b in kiwix.books(cfg, session=session) or []
+                                  if b.name == book), None) or None,
+            "license": cfg.license_for_url(url), "attribution": attribution_for(cfg, [row])}
+
+
+def _find_article(cfg: Config, article: str, session, errors: list[str]) -> list[kiwix.Hit]:
+    if article.startswith(("http://", "https://", "/content/")):
+        book, path = kiwix.split_content_path(article, kiwix.url_root(cfg))
+        if not path or book not in {z.books_name for z in cfg.enabled_zims}:
+            raise InfoForgeError("that is not the address of an article in a configured archive",
+                                 code="usage_error",
+                                 fix="Pass a url from a `search` result, or the exact title.")
+        return [kiwix.Hit(url=f"/content/{kiwix.quote_book(book)}/{'/'.join(path)}",
+                          title=urllib.parse.unquote(path[-1]).replace("_", " "))]
+    for zim in cfg.enabled_zims:
+        named = kiwix.lookup_titles(cfg, zim.books_name, article, session=session, errors=errors)
+        guess = None if named else kiwix.suggest(cfg, zim.books_name, article, session=session,
+                                                 errors=errors)
+        if named or guess:
+            return named or [guess]
+    return []
+
+
 # ----------------------------------------------------------------------- ask
 
 def _envelope(cfg: Config | None, exit_code: int, question: str,
-              sources: list[retrieve.Source], error: dict | None = None, **extra) -> dict:
+              sources: list[retrieve.Source], error: dict | None = None,
+              named: list[str] | None = None, **extra) -> dict:
     out: dict = {
         "ok": exit_code == EXIT_OK,
         "exit_code": exit_code,
@@ -243,7 +357,7 @@ def _envelope(cfg: Config | None, exit_code: int, question: str,
     if error is not None:
         out["error"] = error
     if cfg is not None:
-        out["sources"] = source_rows(cfg, sources)
+        out["sources"] = source_rows(cfg, sources, named)
         if sources:
             out["attribution"] = attribution(cfg, sources)
     else:
@@ -266,10 +380,11 @@ def ask(question: str, *, strict: bool = True, max_articles: int | None = None,
         loaded = load_cfg(config, cfg)
         return _ask(loaded, question, sources, strict=strict, max_articles=max_articles,
                     ensure=ensure, session=session, notify=notify)
-    except InfoForgeError as exc:
+    except Exception as exc:
         # Not the whole of an over-long or odd question: an error stays readable.
-        shown = str(question)[:200].encode("utf-8", "replace").decode("utf-8")
-        return _envelope(loaded, exc.exit_code, shown, sources, error=error_info(exc))
+        shown = clean_line(str(question)[:200])
+        failed = failure(exc)
+        return _envelope(loaded, failed["exit_code"], shown, sources, error=failed["error"])
 
 
 def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: bool,
@@ -279,9 +394,10 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
 
     # One session for the whole run: retrieval makes a dozen-plus HTTP calls
     # to the same two hosts, and per-call connections add up.
-    session = session or requests.Session()
+    session = session or BoundedSession(cfg.kiwix_timeout_s)
     if ensure:
         ensure_kiwix(cfg, session=session, notify=notify)
+        _restart_clock(session, cfg.kiwix_timeout_s)
     else:
         require_kiwix(cfg, session=session)
     found = retrieve.retrieve(cfg, question, max_articles=max_articles, session=session)
@@ -290,7 +406,7 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
     if not sources:
         raise NoGroundingError(
             f"no sources found for {question!r}\n"
-            f"  Tried {len(cfg.enabled_zims)} enabled ZIM(s) via {cfg.kiwix_url}.\n"
+            f"  Tried {len(cfg.enabled_zims)} enabled ZIM(s) via {cfg.kiwix_public_url}.\n"
             "  Try fewer/plainer keywords, or check `infoforge doctor`."
         )
     qfields = question_fields(question, cfg.log_questions)
@@ -302,6 +418,7 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
     # Exit 5 (every LLM down) propagates as LLMUnreachableError; `ask` turns it
     # into an envelope that still lists the sources, so the run is not a total
     # loss.
+    _restart_clock(session, cfg.total_timeout_s)
     result = answer_mod.answer_question(cfg, question, sources, session=session)
 
     # Order matters: a NOT_IN_SOURCES reply usually names a title ("Eiffel
@@ -333,9 +450,18 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
         error = info_for_code("not_in_sources")
     elif code == EXIT_CITATION:
         error = info_for_code("uncited")
+    text, current = result.text, staleness.is_time_sensitive(question)
+    if current and code == EXIT_OK:
+        # In the text itself: an agent often passes on nothing else.
+        used = [s for s in sources if s.title in result.cited] or sources
+        text = staleness.as_of(text, [s.archive_date for s in used])
     return _envelope(
         cfg, code, question, sources, error=error,
-        answer=result.text,
+        named=None if code == EXIT_NOT_IN_SOURCES else result.cited,
+        answer=text,
+        time_sensitive=current,
+        answer_truncated=result.truncated,
+        citation_problems=result.citation_problems,
         verdict=result.verdict,
         verdict_source=result.verdict_source,
         model_id=result.endpoint.model_id,
@@ -367,7 +493,7 @@ def status(*, config: str | None = None, cfg: Config | None = None,
         info = {
             "name": kiwix.CONTAINER_NAME,
             "state": "unavailable",
-            "kiwix_url": cfg.kiwix_url,
+            "kiwix_url": cfg.kiwix_public_url,
             "configured": kiwix.zim_files(cfg) if cfg.zim_dir.is_dir() else [],
             "serving": [],
             "podman": False,
@@ -491,6 +617,6 @@ def config_schema() -> dict:
 
 __all__ = [
     "ask", "attribution", "attribution_for", "config_schema", "config_show", "doctor", "ensure_kiwix",
-    "health", "keys_status", "require_kiwix", "search", "status", "zim_check_update",
+    "failure", "health", "keys_status", "read", "require_kiwix", "search", "status", "zim_check_update",
     "zim_list", "zim_update", "zim_verify",
 ]

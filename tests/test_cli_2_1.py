@@ -221,7 +221,7 @@ def test_config_show_text_and_json(config_file, capsys):
     assert "model_id" in out and "[file]" in out and "[default]" in out
     assert cli.main(["config", "show", "--json"]) == EXIT_OK
     payload = json.loads(capsys.readouterr().out)
-    assert len(payload["settings"]) == 22 and payload["schema_version"] == 1
+    assert len(payload["settings"]) == 25 and payload["schema_version"] == 1
 
 
 def test_config_show_with_env_only_names_no_file(monkeypatch, capsys):
@@ -360,7 +360,7 @@ def test_doctor_text_exit_codes(config_file, monkeypatch, capsys):
 
         def json(self):
             return {"data": [{"id": "test-model"}]}
-    monkeypatch.setattr(requests, "get", lambda *a, **k: Ok())
+    monkeypatch.setattr(requests.Session, "request", lambda *a, **k: Ok())
     # fallbacks absent; primary reachable; kiwix is_up patched True by the fixture
     assert cli.main(["doctor"]) == 0
     out = capsys.readouterr().out
@@ -428,7 +428,7 @@ def test_version_string_is_the_package_version(capsys):
     with pytest.raises(SystemExit):
         cli.main(["--version"])
     assert f"infoforge {__version__}" in capsys.readouterr().out
-    assert __version__ == "2.3.0"
+    assert __version__ == "2.4.0"
 
 
 def test_answer_module_is_the_one_the_api_calls():

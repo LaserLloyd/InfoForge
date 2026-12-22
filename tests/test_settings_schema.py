@@ -34,6 +34,9 @@ ENV_SAMPLES = {
     "log_questions": ("yes", True),
     "api_key_file": ("/run/keys.env#NAME", "/run/keys.env#NAME"),
     "corpus_max_age_days": ("0", 0),
+    "kiwix_timeout_s": ("5", 5),
+    "total_timeout_s": ("50", 50),
+    "max_tokens": ("99", 99),
     "web_bind": ("::1", "::1"),
     "web_port": ("19091", 19091),
     "web_hosts": ('["Lib.Example.org"]', ("lib.example.org",)),
@@ -48,7 +51,7 @@ def load(tmp_path, text=MINIMAL, **kwargs):
 
 def test_schema_covers_every_key_and_every_config_field():
     keys = [s.key for s in schema.SETTINGS]
-    assert len(keys) == len(set(keys)) == 22
+    assert len(keys) == len(set(keys)) == 25
     fields = {f.name for f in dataclasses.fields(Config)} - {"path", "sources"}
     assert fields == set(keys)
 
@@ -146,7 +149,8 @@ def test_unknown_keys_warn_but_do_not_fail(tmp_path, capsys):
 
 def test_config_show_redacts_secrets_and_reports_sources(tmp_path):
     cfg = load(tmp_path, MINIMAL + 'api_key: "sk-secret"\n'
-               "fallbacks:\n  - model_id: f\n    base_url: http://127.0.0.1:11235/v1\n"
+               "fallbacks:\n  - model_id: f\n    api_key: sk-other-secret\n"
+               "    base_url: http://127.0.0.1:11235/v1\n"
                "zims:\n  - file: wikipedia_en_all_nopic.zim\n")
     shown = config_mod.show(cfg)
     dumped = json.dumps(shown)
@@ -157,7 +161,7 @@ def test_config_show_redacts_secrets_and_reports_sources(tmp_path):
     assert rows["zims"]["value"][0]["license"] == "CC BY-SA 4.0"
     assert rows["kiwix_url"]["source"] == "derived"
     assert rows["max_articles"]["env"] == "INFOFORGE_MAX_ARTICLES"
-    assert len(rows) == 22
+    assert len(rows) == 25
 
 
 def test_json_schema_describes_every_key(tmp_path):

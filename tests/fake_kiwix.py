@@ -14,6 +14,7 @@ import json
 import re
 import struct
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -45,6 +46,7 @@ class FakeKiwix:
         self.requests: list[str] = []
         self.ranges: list[str] = []
         self.cut_after: int | None = None
+        self.trickle = False                   # one byte at a time, for ever
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -72,6 +74,15 @@ class FakeKiwix:
     # ----------------------------------------------------------- the answers
 
     def answer(self, h) -> None:
+        if self.trickle and h.path != "/":
+            h.send_response(200)
+            h.send_header("Content-Length", "100000")
+            h.end_headers()
+            for _ in range(200):
+                h.wfile.write(b"x")
+                h.wfile.flush()
+                time.sleep(0.05)
+            return
         url = urllib.parse.urlsplit(h.path)
         query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
         parts = urllib.parse.unquote(url.path).strip("/").split("/")

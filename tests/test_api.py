@@ -87,10 +87,11 @@ def test_search_ensure_flag_selects_the_path(cfg, monkeypatch, stub):
 
 def test_search_returns_the_documented_shape(cfg, up, stub):
     result = api.search("  emu war ", cfg=cfg)
-    assert list(result) == ["query", "sources"]
+    assert list(result) == ["query", "sources", "time_sensitive"]
     assert result["query"] == "emu war"
     assert list(result["sources"][0]) == ["title", "url", "score", "chars",
-                                          "excerpt"]
+                                          "excerpt", "archive",
+                                          "archive_date", "truncated"]
     with_text = api.search("emu war", cfg=cfg, text=True)
     assert with_text["sources"][0]["text"] == "1932 operation."
 
@@ -354,5 +355,5 @@ def test_doctor_returns_a_plain_dict(tmp_path):
 
 
 def test_config_show_and_schema_are_json_ready(cfg):
-    assert len(api.config_show(cfg=cfg)["settings"]) == 22
-    assert len(api.config_schema()["properties"]) == 22
+    assert len(api.config_show(cfg=cfg)["settings"]) == 25
+    assert len(api.config_schema()["properties"]) == 25

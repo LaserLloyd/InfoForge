@@ -21,10 +21,10 @@ SECRET = "sk-Very:Secret#1'\"x"
 @pytest.fixture
 def server(monkeypatch):
     """The chat server's /models, accepting only SECRET."""
-    def get(url, headers=None, timeout=None, **kw):
+    def request(self, method, url, headers=None, **kw):
         ok = (headers or {}).get("Authorization") == f"Bearer {SECRET}"
         return FakeResponse(200 if ok else 401, json_data={"data": []})
-    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(requests.Session, "request", request)
 
 
 def run(monkeypatch, *argv, typed=""):

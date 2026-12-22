@@ -1,156 +1,367 @@
 """HTML → plain text, and keyword-aware truncation of an article.
 
-Ported from localwiki.py, where both behaviours were proven against real
-Wikipedia ZIM articles.  The interesting one is :func:`smart_truncate`: plain
-head-truncation regularly cut off the sentence that actually answers the
-question, because the answer often lives deep inside a long article.
+Whatever this module drops or garbles, the model answers from, so the rules
+here are about not changing facts:
+
+* table cells stay apart (``Height | 330 m``, not ``Height330 m``);
+* an exponent stays an exponent (``10^24``, not ``1024``);
+* text a reader cannot see (``display:none`` sort keys, reference markers) does
+  not reach the model as if it were article prose;
+* a cut never lands inside a number or a sentence.
+
+:func:`smart_truncate` exists because plain head-truncation regularly cut off
+the sentence that answers the question, which often sits deep in the article.
 """
 
 from __future__ import annotations
 
+import html
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
+
+from .textnorm import unspaced
+
+#: Markup read per article.  A real article is far below this; the limit keeps
+#: one hostile or broken entry from stalling a lookup.
+MAX_HTML_CHARS = 5_000_000
 
 # Tags whose start implies a line break in the extracted text, so sentences
 # from different blocks do not fuse into one run-on string.
-_BLOCK_TAGS = frozenset(
-    ("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6")
-)
+_BLOCK_TAGS = frozenset((
+    "p", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article",
+    "header", "footer", "main", "aside", "nav", "blockquote", "pre", "hr", "ul", "ol", "dl",
+    "dt", "dd", "caption", "figure", "figcaption", "details", "summary", "option",
+    "address", "form",
+))
 
 # Content of these elements is machine noise, never article prose.
-_DROP_TAGS = frozenset(("script", "style", "title"))
+_DROP_TAGS = frozenset(("title", "script", "style", "noscript", "template", "svg", "annotation",
+                        "annotation-xml"))
+_VOID_TAGS = frozenset(("area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+                        "meta", "param", "source", "track", "wbr"))
+# A new one of these closes an open one (HTML's optional end tags).
+_SELF_CLOSING = frozenset(("p", "li", "td", "th", "tr", "dt", "dd", "option"))
+_NOISE_CLASSES = frozenset(("mw-editsection", "reference", "mw-cite-backlink", "mw-jump-link"))
+
+_HIDDEN_STYLE = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", re.I)
+_NUMERIC = re.compile(r"[-+\u2212\u2013]?\d+(?:[.,/]\d+)*")
+_REF_MARK = re.compile(r"(?:\[\s*[\w ]{1,8}\s*\]\s*)+")
+_INVISIBLE = re.compile("[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff"
+                        "\U000e0000-\U000e007f]")
 
 
-class _TextExtractor(HTMLParser):
-    """Collect text, inserting breaks at block boundaries, skipping script/style."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self._skip_depth = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in _DROP_TAGS:
-            # Break here too: dropping a <script> between two words must not
-            # fuse them into one token.
-            self.parts.append("\n")
-            self._skip_depth += 1
-        elif tag in _BLOCK_TAGS:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in _DROP_TAGS and self._skip_depth:
-            self._skip_depth -= 1
-
-    def handle_data(self, data):
-        if not self._skip_depth:
-            self.parts.append(data)
-
-
-_SPACE = re.compile(r"\s+")
-#: Where an encyclopedia article stops being an article.
-_BACK_MATTER = frozenset(("references", "external_links"))
-#: Notices, captions and edit links: on the page, but not the article's words.
-_NOT_PROSE_CLASSES = frozenset(("hatnote", "shortdescription", "mw-editsection", "thumb",
-                                "thumbcaption"))
-
-
-class _ArticleReader(HTMLParser):
-    """One pass over a page: its title, the text for the model, the prose for a person.
-
-    * ``text`` leaves out scripts, footnote markers ("[12]" would look like a
-      citation of source 12) and everything from the reference list on, which
-      repeats the topic's words and attracts any passage search.
-    * ``prose`` also leaves out the heading, tables, captions and notices.  The
-      model keeps those: the figure it needs often stands only in the info box.
-
-    A parser and not a set of patterns, so a broken page costs no more time than
-    a whole one.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.title = ""
-        self.text: list[str] = []
-        self.prose: list[str] = []
-        self._seen = 0
-        self._ended = False
-        self._drop: list | None = None        # [tag, depth]: skipped in both
-        self._hide: list | None = None        # [tag, depth]: skipped in the prose
-
-    def _break(self) -> None:
-        self.text.append("\n")
-        self.prose.append("\n")
-
-    def handle_starttag(self, tag, attrs):
-        if tag in _BLOCK_TAGS and self._drop and self._drop[0] == "sup":
-            self._drop = None                 # an unclosed marker ends with its block
-        for region in (self._drop, self._hide):
-            if region and region[0] == tag:
-                region[1] += 1
-        if self._drop:
-            return
-        named = dict(attrs) if attrs else {}
-        classes = set((named.get("class") or "").split())
-        if tag in _DROP_TAGS or (tag == "sup" and "reference" in classes):
-            self._drop = [tag, 1]
-            if tag != "sup":
-                self._break()
-            return
-        if tag == "h2" and self._seen > 1000 \
-                and (named.get("id") or "").lower() in _BACK_MATTER:
-            self._ended = True
-        if not self._hide and (tag in ("h1", "h2", "h3", "h4", "h5", "h6", "table", "figcaption")
-                               or (tag in ("div", "span", "figure")
-                                   and classes & _NOT_PROSE_CLASSES)):
-            self._hide = [tag, 1]
-            self.prose.append(" ")
-        if tag in _BLOCK_TAGS:
-            self._break()
-
-    def handle_endtag(self, tag):
-        for name in ("_drop", "_hide"):
-            region = getattr(self, name)
-            if region and region[0] == tag:
-                region[1] -= 1
-                if region[1] <= 0:
-                    setattr(self, name, None)
-
-    def handle_data(self, data):
-        if self._drop:
-            if self._drop[0] == "title" and not self.title:
-                self.title = data
-            return
-        if self._ended:
-            return
-        self._seen += len(data)
-        self.text.append(data)
-        if not self._hide:
-            self.prose.append(data)
+#: Superscripts that are letters of the word before them, not exponents.
+_SUFFIXES = frozenset("st nd rd th tm sm ® ™ © ° er ère re e ème".split())
+#: Most characters added for cells that a rowspan or colspan covers, per article.
+_MAX_REPEATED = 200_000
+# Marks for what only the following text can decide; removed again by _settle.
+_SUP, _SUB, _AFTER_TEN = "\ue000", "\ue001", "\ue002"
 
 
 @dataclass
-class Article:
-    title: str
-    text: str      # for the model
-    prose: str     # for a person
+class _Table:
+    """Where the parser is in one table, so that every value keeps its column."""
+
+    col: int = 0
+    first: bool = True              # nothing emitted in this row yet
+    blanks: int = 0                 # columns a colspan covered, if another cell follows
+    cell: tuple[int, int, int] | None = None                 # (parts index, column, rowspan)
+    below: dict[int, tuple[int, str]] = field(default_factory=dict)   # col -> (rows left, text)
 
 
-def read_article(html_text: str) -> Article:
-    """Title, text and prose of a page.  Falls back to the plain text of a broken one."""
-    reader = _ArticleReader()
+def _span(value: str | None, limit: int) -> int:
+    return max(1, min(int(value), limit)) if value and value.strip().isdecimal() else 1
+
+
+class _TextExtractor(HTMLParser):
+    """Collect the visible text, keeping table cells, lists and exponents readable."""
+
+    def __init__(self, honour_hidden: bool = True) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.honour_hidden = honour_hidden
+        self.hid_something = False
+        self._skip: tuple[str, bool] | None = None     # (tag, was it a hidden element)
+        self._skip_depth = 0
+        self._scripts: list[tuple[str, int]] = []      # open <sup>/<sub>: (tag, parts index)
+        self._tables: list[_Table] = []
+        self._repeated = 0                             # characters repeated for rowspans
+
+    # -- tables
+    def _emit_cell(self, table: _Table, text: str = "") -> None:
+        self.parts.append(f" {text}" if table.first else f" | {text}")
+        table.first = False
+
+    def _emit_from_above(self, table: _Table) -> None:
+        """Cells that a rowspan carries into this row, at the current column."""
+        while table.col in table.below:
+            if self._repeated > _MAX_REPEATED:
+                table.below.clear()
+                return
+            left, text = table.below.pop(table.col)
+            if left > 1:
+                table.below[table.col] = (left - 1, text)
+            self._emit_cell(table, text)
+            self._repeated += len(text) + 3
+            table.col += 1
+
+    def _open_cell(self, attrs: dict) -> None:
+        if not self._tables:
+            self._tables.append(_Table())
+        table = self._tables[-1]
+        self._close_cell()
+        for _ in range(table.blanks if self._repeated < _MAX_REPEATED else 0):
+            self._emit_cell(table)
+            self._repeated += 3
+        table.blanks = 0
+        self._emit_from_above(table)
+        self._emit_cell(table)
+        across = _span(attrs.get("colspan"), 50)
+        table.cell = (len(self.parts), table.col, _span(attrs.get("rowspan"), 500))
+        table.col += across
+        table.blanks = across - 1
+
+    def _close_cell(self) -> None:
+        table = self._tables[-1]
+        if table.cell is None:
+            return
+        start, col, down = table.cell
+        table.cell = None
+        if down > 1 and self._repeated < _MAX_REPEATED:
+            text = " ".join("".join(self.parts[start:]).split())[:200]
+            for offset in range(table.blanks + 1):
+                table.below[col + offset] = (down - 1, "" if offset else text)
+
+    def _close_row(self) -> None:
+        table = self._tables[-1]
+        self._close_cell()
+        if not table.first:
+            for col in sorted(c for c in table.below if c >= table.col):
+                if col >= table.col:
+                    table.col = col
+                    self._emit_from_above(table)
+        table.col, table.first, table.blanks = 0, True, 0
+
+    # -- what to leave out
+    def _hidden(self, tag: str, attrs: dict) -> bool:
+        if tag in _DROP_TAGS:
+            return True
+        if set((attrs.get("class") or "").split()) & _NOISE_CLASSES:
+            return True
+        if tag == "math" and attrs.get("alttext"):
+            return True         # its alttext was emitted instead
+        return self.honour_hidden and (
+            "hidden" in attrs or bool(_HIDDEN_STYLE.search(attrs.get("style") or "")))
+
+    def handle_starttag(self, tag, attrs):
+        if self._skip and self._skip[0] in ("sup", "span") and tag in _BLOCK_TAGS:
+            self._skip = None           # an unclosed marker ends with its paragraph
+        if self._skip:
+            if tag == self._skip[0]:
+                if tag in _SELF_CLOSING:
+                    self._skip = None          # implicitly closed: look at it afresh
+                else:
+                    self._skip_depth += 1
+                    return
+            else:
+                return
+        attr = dict(attrs)
+        if tag == "math" and attr.get("alttext"):
+            self.parts.append(f" {attr['alttext']} ")
+        elif tag == "img" and "mwe-math" in (attr.get("class") or "") and attr.get("alt"):
+            self.parts.append(f" {attr['alt']} ")
+        if tag not in _VOID_TAGS and self._hidden(tag, attr):
+            # Break here too: dropping a <script> between two words must not
+            # fuse them into one token.
+            if tag in _DROP_TAGS or tag in _BLOCK_TAGS:
+                self.parts.append("\n")
+            self._skip, self._skip_depth = (tag, tag not in _DROP_TAGS), 1
+            self.hid_something = True
+        elif tag == "table":
+            self._tables.append(_Table())
+            self.parts.append("\n")
+        elif tag == "tr":
+            if self._tables:
+                self._close_row()
+            self.parts.append("\n; ")
+        elif tag in ("td", "th"):
+            self._open_cell(attr)
+        elif tag == "li":
+            self.parts.append("\n• ")
+        elif tag in _BLOCK_TAGS:
+            self.parts.append("\n")
+        elif tag in ("sup", "sub"):
+            self._scripts.append((tag, len(self.parts)))
+        elif tag in ("del", "s", "strike"):
+            self.parts.append(" [struck out: ")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in _VOID_TAGS:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if self._skip:
+            if tag == self._skip[0]:
+                self._skip_depth -= 1
+                if self._skip_depth <= 0:
+                    self._skip = None
+            return
+        if tag in ("sup", "sub"):
+            self._close_script(tag)
+        elif tag in ("del", "s", "strike"):
+            self.parts.append("] ")
+        elif tag in ("td", "th") and self._tables:
+            self._close_cell()
+        elif tag == "tr" and self._tables:
+            self._close_row()
+        elif tag == "table":
+            if self._tables:
+                self._close_row()
+                self._tables.pop()
+            self.parts.append("\n; ")       # the text after a table is not its last cell
+
+    def _close_script(self, tag: str) -> None:
+        """``10<sup>24</sup>`` -> ``10^24``, ``2<sup>n+1</sup>`` -> ``2^(n+1)``.
+
+        ``[3]`` reference marks are dropped; "1st" and "TM" stay plain.
+        """
+        while self._scripts:
+            opened, start = self._scripts.pop()
+            if opened == tag:
+                break
+        else:
+            return
+        inner = "".join(self.parts[start:]).strip()
+        before = "".join(self.parts[max(0, start - 3):start])
+        del self.parts[start:]
+        if not inner or (tag == "sup" and _REF_MARK.fullmatch(inner)):
+            return
+        numeric = bool(_NUMERIC.fullmatch(inner))
+        if tag == "sup" and re.search(r"(?:^|[^\d.,])10\s+$", before) and numeric:
+            inner = _AFTER_TEN + inner                              # "10 <sup>24</sup>"
+        elif tag == "sup" and re.search(r"[\w)\]]$", before) and inner.lower() not in _SUFFIXES:
+            inner = f"^{inner}" if numeric or len(inner) == 1 else f"^({inner})"
+        elif tag == "sub" and before[-1:].isdigit() and inner[0].isdigit():
+            inner = "_" + inner
+        if numeric and not inner.startswith(_AFTER_TEN):
+            inner = (_SUP if tag == "sup" else _SUB) + inner
+        self.parts.append(inner)
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.parts.append(data)
+
+    @property
+    def swallowed(self) -> bool:
+        """An unclosed hidden element is still open: it may have eaten the article."""
+        return bool(self._skip and self._skip[1])
+
+
+#: More ``<`` than this before the closing ``>`` means it never was a tag.
+_MAX_NESTED_LT = 50
+
+
+def _escape_stray_lt(html_text: str) -> str:
+    """Turn ``<`` that opens no tag into text.
+
+    The standard parser takes cubic time on a run of unclosed tags: 24 kB of
+    ``<a <a <a`` took over 20 seconds, which one broken or hostile entry could use
+    to stall every lookup that finds it.
+    """
+    end = html_text.rfind("-->") + 1            # a comment opened after this never closes
+    html_text = html_text[:end] + html_text[end:].replace("<!--", "&lt;!--")
+    opens = [m.start() for m in re.finditer("<", html_text)]
+    out, last = [], 0
+    ahead = 0                                   # index in ``opens`` past the next ">"
+    close = -1
+    for i, pos in enumerate(opens):
+        if close < pos and close != len(html_text):
+            found = html_text.find(">", pos)
+            close = found if found >= 0 else len(html_text)
+            ahead = i
+            while ahead < len(opens) and opens[ahead] < close:
+                ahead += 1
+        if close == len(html_text) or ahead - i - 1 > _MAX_NESTED_LT:
+            out.append(html_text[last:pos])
+            out.append("&lt;")
+            last = pos + 1
+    out.append(html_text[last:])
+    return "".join(out)
+
+
+def _extract(html_text: str, kind: type[_TextExtractor] | None = None) -> str:
+    kind = kind or _TextExtractor
+    html_text = _escape_stray_lt(html_text)
+    parser = kind()
+    parser.feed(html_text)
+    parser.close()
+    if parser.swallowed:
+        parser = kind(honour_hidden=False)
+        parser.feed(html_text)
+        parser.close()
+    # Collapsed first: the patterns in _settle crawl over a long run of spaces.
+    return _settle(re.sub(r"\s+", " ", "".join(parser.parts)))
+
+
+def _settle(text: str) -> str:
+    """Resolve the marks: fractions, and "10 24 kg" against "10 14C"."""
+    text = re.sub(rf"(\d?){_SUP}\^?(\d+)\s*[/\u2044]\s*{_SUB}_?(\d+)",
+                  lambda m: f"{m[1]}{' ' if m[1] else ''}{m[2]}/{m[3]}", text)      # 5 1/2
+    text = re.sub(rf"\s*{_AFTER_TEN}([^\s{_AFTER_TEN}A-Za-z]+)([A-Za-z]?)",
+                  lambda m: f" {m[1]}{m[2]}" if m[2] else f"^{m[1]}", text)
+    return re.sub(f"[{_SUP}{_SUB}{_AFTER_TEN}]", "", text)
+
+
+#: Where an encyclopedia article stops being an article.
+_BACK_MATTER = re.compile(
+    r"""<h2\b[^<>]{0,300}\bid=["'](?:References|External_links)["']""", re.I)
+_TITLE = re.compile(r"<title[^<>]{0,200}>([^<]{0,500})", re.I)
+#: On the page, but not the article's running words.
+_NOT_PROSE_TAGS = frozenset(("h1", "h2", "h3", "h4", "h5", "h6", "table", "figcaption"))
+_NOT_PROSE_CLASSES = frozenset(("hatnote", "shortdescription", "thumb", "thumbcaption"))
+
+
+def _article_part(html_text: str) -> str:
+    """The page up to its reference list.
+
+    That list repeats the topic's words many times over, so it attracts any
+    passage search while answering nothing.
+    """
+    cut = _BACK_MATTER.search(html_text, 1000)
+    return html_text[:cut.start()] if cut else html_text
+
+
+def page_title(html_text: str) -> str:
+    """The page's own ``<title>``: the article's real name after a redirect."""
+    match = _TITLE.search(html_text[:20000])
+    return " ".join(html.unescape(match.group(1)).split()) if match else ""
+
+
+def article_text(html_text: str) -> str:
+    """What the model is given: tables included, reference list left out."""
+    return strip_html(_article_part(html_text[:MAX_HTML_CHARS]))
+
+
+class _ProseExtractor(_TextExtractor):
+    """Also without headings, tables, captions and notices: what a person is shown."""
+
+    def _hidden(self, tag: str, attrs: dict) -> bool:
+        return (tag in _NOT_PROSE_TAGS
+                or bool(set((attrs.get("class") or "").split()) & _NOT_PROSE_CLASSES)
+                or super()._hidden(tag, attrs))
+
+
+def article_prose(html_text: str) -> str:
+    """The running text of an article, for the passage a person reads."""
+    part = _article_part(html_text[:MAX_HTML_CHARS])
     try:
-        reader.feed(html_text)
-        reader.close()
+        text = _clean(_extract(part, _ProseExtractor))
     except Exception:
-        plain = strip_html(html_text)
-        return Article("", plain, plain)
-    text = _SPACE.sub(" ", "".join(reader.text)).replace("\ufeff", "").strip()
-    prose = _SPACE.sub(" ", "".join(reader.prose)).replace("\ufeff", "").strip()
-    return Article(_SPACE.sub(" ", reader.title).strip(), text,
-                   prose if len(prose) >= 200 else text)
+        text = ""
+    return text if len(text) >= 200 else strip_html(part)
 
 
 def strip_html(html_text: str) -> str:
@@ -162,17 +373,76 @@ def strip_html(html_text: str) -> str:
     """
     if not html_text:
         return ""
+    html_text = html_text[:MAX_HTML_CHARS]
     if "<" not in html_text:
         text = html_text
     else:
-        parser = _TextExtractor()
         try:
-            parser.feed(html_text)
-            parser.close()
-            text = "".join(parser.parts)
+            text = _extract(html_text)
         except Exception:
             text = re.sub(r"<[^>]+>", " ", html_text)
-    return re.sub(r"\s+", " ", text).strip()
+    return _clean(text)
+
+
+def _clean(text: str) -> str:
+    text = re.sub(r"\s+", " ", _INVISIBLE.sub("", text))
+    text = re.sub(r"(?:; )+(?=;)", "", text)      # layout rows without any text
+    return text.strip(" ;")
+
+
+# ----------------------------------------------------------------- truncation
+
+#: Longest passage treated as one unit when choosing what to keep.
+_PASSAGE_CHARS = 400
+_GAP = " […] "
+_ABBREVIATION = re.compile(r"(?:\b\w|\b(?:Mr|Mrs|Ms|Dr|St|Prof|Jr|Sr|No|vs|approx|ca|cf|etc"
+                           r"|Inc|Ltd|Co|Gen|Col|Lt|Capt|Rev|Mt|Ft))\.$", re.I)
+_BREAK = re.compile(r"[.!?]+[\"'”’)\]]*(?=\s|$)|[。！？]|(?= [;•] )")
+
+
+def sentence_ends(text: str) -> list[int]:
+    """Offsets just past each sentence, list item or table row in ``text``."""
+    ends = []
+    for match in _BREAK.finditer(text):
+        end = match.end()
+        if text[end - 1:end] == "." and _ABBREVIATION.search(text[max(0, end - 8):end]):
+            continue
+        if end:
+            ends.append(end)
+    return ends
+
+
+def _passages(text: str) -> list[tuple[int, int]]:
+    """``text`` as consecutive (start, end) passages that never split a number."""
+    out: list[tuple[int, int]] = []
+    start = 0
+    for end in [*sentence_ends(text), len(text)]:
+        while end - start > _PASSAGE_CHARS:
+            cut = text.rfind(" ", start + 1, start + _PASSAGE_CHARS)
+            if cut < 0:                 # no spaces (CJK, or one endless token)
+                cut = start + _PASSAGE_CHARS
+                floor = cut - 40        # a longer digit run is not a number
+                while cut > floor and text[cut - 1].isdigit() and text[cut].isdigit():
+                    cut -= 1
+            out.append((start, cut))
+            start = cut
+        if end > start:
+            out.append((start, end))
+            start = end
+    return out
+
+
+def clip(text: str, limit: int) -> str:
+    """The start of ``text`` within ``limit``, never ending inside a word or number."""
+    if len(text) <= limit:
+        return text
+    cut = text.rfind(" ", 0, limit + 1)
+    if cut < limit // 2:
+        cut = limit
+    if text[cut - 1:cut].isdigit() and text[cut:cut + 1] not in ("", " "):
+        shorter = re.sub(r"[\d.,]+$", "", text[:cut])
+        return shorter or text[:cut]
+    return text[:cut].rstrip()
 
 
 def stem(word: str) -> str:
@@ -261,30 +531,84 @@ def excerpt(text: str, keywords: str, width: int = 360) -> str:
     start = _sentence_start(text, pos, width // 4)
     piece = text[start:start + width]
     if start + width < len(text):
-        piece = piece.rsplit(" ", 1)[0].rstrip(" ,;:") + " …"
+        piece = clip(text[start:], width).rstrip(" ,;:") + " …"
     return ("… " if start else "") + piece
 
 
 def smart_truncate(text: str, max_chars: int, keywords: str) -> str:
-    """Fit an article into ``max_chars`` while keeping the answer passage.
+    """Fit an article into ``max_chars`` while keeping the passages that answer.
 
-    Keeps a short lede (a quarter of the budget: enough for "X is a ...") plus
-    a window around the passage that holds the question's content words
-    together.  Plain head-truncation regularly cut off the sentence that
-    actually answers the question.
+    Keeps a short lede (a quarter of the budget — enough for "X is a ...") plus
+    the passages that best match the question's content words, each with its
+    neighbours, in article order.  A word counts for more the *rarer* it is in
+    this article, so "largest planet" wins over the ubiquitous "Solar System".
+    ``[…]`` marks every gap and ``…`` an end that is not the article's end.
     """
     if max_chars <= 0:
         return ""
     if len(text) <= max_chars:
         return text
 
-    words = [w for w in keywords.split() if len(w) > 2]
-    pos, share = best_window(text, words, min(400, max_chars // 2))
-    if share == 0.0 or pos < max_chars * 3 // 4:
-        # Nothing to aim at, or the passage already lives inside the prefix.
-        return text[:max_chars].rstrip() + " …"
+    low = text.lower()
+    if len(low) != len(text):       # "İ" lowercases to two characters: keep offsets valid
+        low = "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
+    words = list(dict.fromkeys(
+        w.lower() for w in keywords.split()
+        if len(w) > 2 or unspaced(w) or any(c.isdigit() for c in w)))[:40]
+    spans = _passages(text)
+    openings = {0, *sentence_ends(text)}
+    bodies = [low[a:b] for a, b in spans]
+    pairs = [f"{a} {b}" for a, b in zip(words, words[1:])]
 
-    head = text[:max_chars // 4]
-    win = max_chars - len(head) - 3
-    start = _sentence_start(text, pos, win // 5)
-    return head + "\n[…] " + text[start:start + win].rstrip() + " …"
+    weight = {}
+    for term in words + pairs:
+        count = sum(term in body for body in bodies)
+        if count:
+            weight[term] = math.log(1 + len(bodies) / count)
+    scores = [sum(w for term, w in weight.items() if term in body) for body in bodies]
+
+    room = max_chars - 2            # the closing " …"
+    chosen: set[int] = set()
+    used = 0
+
+    def take(index: int, budget: int) -> bool:
+        nonlocal used
+        if not 0 <= index < len(spans) or index in chosen:
+            return False
+        size = spans[index][1] - spans[index][0]
+        if index - 1 not in chosen:
+            size += len(_GAP)
+        if used + size > budget:
+            return False
+        chosen.add(index)
+        used += size
+        return True
+
+    lede = 0
+    while take(lede, max(max_chars // 4, 1)):
+        lede += 1
+    for index in sorted(range(len(spans)), key=lambda i: -scores[i]):
+        if scores[index] <= 0:
+            break
+        if index in chosen or take(index, room):
+            take(index - 1, room)
+            take(index + 1, room)
+            # A sentence longer than one passage: its opening may be "It is a myth".
+            back = index
+            while spans[back][0] not in openings and index - back < 6:
+                back -= 1
+                take(back, room)
+    # Spend what is left on more of the opening, where articles put the basics.
+    while lede in chosen or take(lede, room):
+        lede += 1
+
+    if not chosen:
+        return clip(text, max(1, room)) + " …"
+    out, previous = [], -1
+    for index in sorted(chosen):
+        if index != previous + 1:
+            out.append(_GAP)
+        out.append(text[slice(*spans[index])])
+        previous = index
+    joined = re.sub(r"\s+", " ", "".join(out)).strip()
+    return joined if previous == len(spans) - 1 else joined + " …"

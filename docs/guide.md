@@ -11,6 +11,7 @@ the code).
 |---|---|
 | `infoforge ask "…"` | The whole pipeline: retrieve, ground, answer, cite. `--json` for machine output, `--allow-uncited` to accept an answer that cites nothing (refused by default), `--max-wait N` to give up on a busy model sooner, `--max-articles N` to override the config. Always ensures kiwix is up (starts the container if needed). |
 | `infoforge search "…"` | Retrieval only — the ranked articles, no LLM. The fastest way to see *why* an answer came out the way it did. `--json` prints `{"query", "sources": [{title, url, score, chars}]}`; **`--json --text`** adds each source's extracted article text (already cut around the query's keywords) so a caller can answer with its own model. `--max-articles N` overrides the config. **`--no-ensure`** never creates, starts or recreates the container: if kiwix-serve is down it fails fast (exit 2, `error.code: kiwix_unreachable`) — what a caller on a deadline wants. |
+| `infoforge read "Title"` | One article's text, by exact title or by a url from a search. `--offset N` continues where the last part ended. |
 | `infoforge serve start` | Bring the `infoforge-kiwix` container up (recreating it if the ZIM set changed). |
 | `infoforge serve stop` | Stop the container. |
 | `infoforge serve status` | running / exited / not created. `--json` supported. |

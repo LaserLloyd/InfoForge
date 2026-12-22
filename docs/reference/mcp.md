@@ -15,3 +15,4 @@
 | `status` | (none) | Kiwix container state, what it serves, and whether kiwix-serve answers. |
 | `doctor` | (none) | Run InfoForge's health checks (config, ZIMs, kiwix, search, LLM endpoints). |
 | `zim_list` | (none) | List configured ZIM archives and whether each exists on disk. |
+| `read` | `article: str`, `offset: int = 0`, `max_chars: int \| None = None` | Read one article's text, by its exact title or a url from `search`. Returns up to max_chars characters from offset; call again with next_offset for the next part (null at the end). Never starts the kiwix container. |

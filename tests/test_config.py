@@ -149,14 +149,17 @@ def test_fallback_inherits_api_key_unless_explicit(tmp_path):
         'api_key: "primary-key"\n'
         "fallbacks:\n"
         "  - model_id: m2\n"
-        "    base_url: http://127.0.0.1:11235/v1\n"
+        "    base_url: http://127.0.0.1:11234/v1\n"
         "  - model_id: m3\n"
-        "    base_url: http://127.0.0.1:11236/v1\n"
+        "    base_url: http://127.0.0.1:11234/v1\n"
         '    api_key: ""\n'
+        "  - model_id: m4\n"
+        "    base_url: https://elsewhere.example/v1\n"
     )
     cfg = config_mod.load(write(tmp_path, text))
-    assert cfg.fallbacks[0].api_key == "primary-key"
+    assert cfg.fallbacks[0].api_key == "primary-key"      # the same server
     assert cfg.fallbacks[1].api_key == ""
+    assert cfg.fallbacks[2].api_key == ""                 # never sent to another one
 
 
 def test_endpoints_puts_primary_first(tmp_path):

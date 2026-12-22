@@ -15,6 +15,7 @@ import html
 import shutil
 import struct
 import subprocess
+import urllib.parse
 import zlib
 from pathlib import Path
 
@@ -44,16 +45,30 @@ def _have(tool: str) -> bool:
     return shutil.which(tool) is not None
 
 
-def _output_name(src: Path, base: str) -> str:
-    """The filename this input gets in the prepared directory."""
-    if src.suffix.lower() in MARKDOWN_SUFFIXES and _have("pandoc"):
-        return src.stem + ".html"
-    return base
+def _output_names(files: list[Path]) -> dict[Path, str]:
+    """The filename each input gets in the prepared directory, all different.
+
+    ``notes.md`` and ``notes.html`` both become ``notes.html``, and the
+    generated welcome page is ``index.html``: the later one used to replace the
+    earlier without a word.  Names are compared without case (Windows, macOS).
+    """
+    names: dict[Path, str] = {}
+    used = {"index.html"}
+    pandoc = _have("pandoc")
+    for src in files:
+        name = src.stem + ".html" if src.suffix.lower() in MARKDOWN_SUFFIXES and pandoc \
+            else src.name
+        stem, suffix, n = Path(name).stem, Path(name).suffix, 1
+        while name.lower() in used:
+            n += 1
+            name = f"{stem}-{n}{suffix}"
+        used.add(name.lower())
+        names[src] = name
+    return names
 
 
-def _convert(src: Path, dest_dir: Path) -> Path:
-    """Copy or convert one input file into the prepared directory."""
-    out = dest_dir / _output_name(src, src.name)
+def _convert(src: Path, out: Path) -> None:
+    """Copy or convert one input file to ``out``."""
     if src.suffix.lower() in MARKDOWN_SUFFIXES and _have("pandoc"):
         subprocess.run(
             ["pandoc", "-f", "markdown", "-t", "html5", "-s",
@@ -62,14 +77,13 @@ def _convert(src: Path, dest_dir: Path) -> Path:
         )
     else:
         shutil.copy2(src, out)
-    return out
 
 
-def _write_index(prep_dir: Path, files: list[Path], title: str, description: str) -> None:
+def _write_index(prep_dir: Path, names: dict[Path, str], title: str, description: str) -> None:
     items = "\n".join(
-        f'    <li><a href="{html.escape(_output_name(f, f.name))}">'
-        f"{html.escape(f.name)}</a></li>"
-        for f in files
+        f'    <li><a href="{html.escape(urllib.parse.quote(name))}">'
+        f"{html.escape(src.name)}</a></li>"
+        for src, name in names.items()
     )
     prep_dir.joinpath("index.html").write_text(
         "<!DOCTYPE html>\n"
@@ -105,7 +119,7 @@ def zimify(input_dir: Path, output_zim: Path, title: str = "",
     """Prepare (and if possible build) a .zim from ``input_dir``.
 
     Returns a report dict: ``{"built": bool, "zim": path, "prep_dir": path,
-    "files": n, "command": [...]}``.  ``built`` false means the prepared
+    "files": n, "skipped": [names], "command": [...]}``.  ``built`` false means the prepared
     directory is on disk and ``command`` is what to run once zimwriterfs is
     installed.
     """
@@ -129,23 +143,30 @@ def zimify(input_dir: Path, output_zim: Path, title: str = "",
             f"limited to {MAX_DESCRIPTION_CHARS} (shorten --description)")
     output_zim.parent.mkdir(parents=True, exist_ok=True)
 
+    entries = sorted(input_dir.iterdir())
+    # Hidden files (.env, .DS_Store) are never documents, and a served archive
+    # is readable by anyone who reaches kiwix-serve.
+    files = [p for p in entries if p.is_file() and not p.name.startswith(".")]
+    skipped = [p.name + ("/" if p.is_dir() else "") for p in entries if p not in files]
+    if not files:
+        raise ZimifyError(f"no files to convert in {input_dir}"
+                          + (f" (skipped: {', '.join(skipped)}; subfolders and hidden files "
+                             "are not read)" if skipped else ""))
+    names = _output_names(files)
+
     prep_dir = Path(str(output_zim) + ".prep")
     if prep_dir.exists():
         shutil.rmtree(prep_dir)
     prep_dir.mkdir(parents=True)
-
-    files = sorted(p for p in input_dir.iterdir() if p.is_file())
-    if not files:
-        raise ZimifyError(f"no files to convert in {input_dir}")
-    for src in files:
+    for src, name in names.items():
         try:
-            _convert(src, prep_dir)
+            _convert(src, prep_dir / name)
         except subprocess.CalledProcessError as exc:
             raise ZimifyError(
                 f"pandoc failed on {src}: {(exc.stderr or '').strip()[:300]}"
             ) from None
 
-    _write_index(prep_dir, files, title, description)
+    _write_index(prep_dir, names, title, description)
     illustration = prep_dir / ILLUSTRATION_NAME
     if not illustration.exists():
         illustration.write_bytes(default_illustration())
@@ -169,7 +190,7 @@ def zimify(input_dir: Path, output_zim: Path, title: str = "",
 
     if not _have("zimwriterfs"):
         return {"built": False, "zim": output_zim, "prep_dir": prep_dir,
-                "files": len(files), "command": command}
+                "files": len(files), "skipped": skipped, "command": command}
 
     result = subprocess.run(command, cwd=prep_dir, capture_output=True, text=True)
     if result.returncode != 0:
@@ -177,4 +198,4 @@ def zimify(input_dir: Path, output_zim: Path, title: str = "",
             f"zimwriterfs failed: {(result.stderr or result.stdout).strip()[:500]}"
         )
     return {"built": True, "zim": output_zim, "prep_dir": prep_dir,
-            "files": len(files), "command": command}
+            "files": len(files), "skipped": skipped, "command": command}

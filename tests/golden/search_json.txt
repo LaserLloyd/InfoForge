@@ -6,14 +6,21 @@
       "url": "http://127.0.0.1:18080/content/w/Emu_War",
       "score": 12.0,
       "chars": 15,
-      "excerpt": ""
+      "excerpt": "",
+      "archive": "",
+      "archive_date": null,
+      "truncated": false
     },
     {
       "title": "\u00c9meu \u00e9 \"quoted\"",
       "url": "http://127.0.0.1:18080/content/w/X",
       "score": 3.25,
       "chars": 18,
-      "excerpt": ""
+      "excerpt": "",
+      "archive": "",
+      "archive_date": null,
+      "truncated": false
     }
-  ]
+  ],
+  "time_sensitive": false
 }

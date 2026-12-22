@@ -125,6 +125,9 @@ class Config:
     max_chars: int = 8000
     search_pool: int = 15
     timeout_s: int = 180
+    kiwix_timeout_s: int = 60
+    total_timeout_s: int = 600
+    max_tokens: int = 2048
     hold_wait_s: int = 300
     corpus_max_age_days: int = 400
     web_bind: str = "127.0.0.1"
@@ -146,8 +149,19 @@ class Config:
         return (self.primary,) + tuple(self.fallbacks)
 
     @property
+    def kiwix_public_url(self) -> str:
+        """``kiwix_url`` without a ``user:password@``: what may be printed or cited."""
+        return _URL_USERINFO.sub(r"\g<scheme>", self.kiwix_url)
+
+    @property
     def enabled_zims(self) -> tuple[Zim, ...]:
         return tuple(z for z in self.zims if z.enabled)
+
+    def is_wikimedia_url(self, url: str) -> bool:
+        """Does the URL's archive belong to the Wikipedia family (by file name)?"""
+        book = urllib.parse.unquote(url.partition("/content/")[2].split("/", 1)[0])
+        return any(z.books_name == book and z.file.lower().startswith(_WIKIMEDIA_PREFIXES)
+                   for z in self.zims)
 
     def license_for_url(self, url: str) -> str:
         """Licence label of the ZIM a ``/content/<book>/...`` URL belongs to."""
@@ -280,7 +294,18 @@ def clean_key(value: str, name: str) -> str:
     return key
 
 
-def _parse_fallbacks(raw, where: str, default_key: str) -> tuple[Endpoint, ...]:
+def _origin(url: str) -> tuple:
+    """Scheme, host and port of a URL: which server a key belongs to."""
+    parts = urllib.parse.urlsplit(url)
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    return (parts.scheme.lower(), (parts.hostname or "").lower(),
+            port or {"http": 80, "https": 443}.get(parts.scheme.lower()))
+
+
+def _parse_fallbacks(raw, where: str, default_key: str, primary_url: str = "") -> tuple[Endpoint, ...]:
     if raw is None:
         return ()
     if not isinstance(raw, list):
@@ -300,8 +325,15 @@ def _parse_fallbacks(raw, where: str, default_key: str) -> tuple[Endpoint, ...]:
         api_key = entry.get("api_key")
         if api_key is None and entry.get("api_key_file"):
             api_key = ""
-        # An omitted api_key inherits the primary's; an explicit "" means none.
-        key = default_key if api_key is None else str(api_key)
+        # An omitted api_key inherits the primary's, but only on the same server:
+        # a key must never travel to a server it was not entered for.
+        if api_key is None and default_key and _origin(base_url) != _origin(primary_url):
+            warn(f"{where}: fallbacks[{i}] is another server than base_url, so it gets no key; "
+                 "give it its own api_key or api_key_file")
+            default_here = ""
+        else:
+            default_here = default_key
+        key = default_here if api_key is None else str(api_key)
         if not key and str(entry.get("api_key_file") or "").strip():
             key = read_key_file(str(entry["api_key_file"]).strip())
         out.append(Endpoint(model_id=model_id, base_url=base_url,
@@ -435,7 +467,8 @@ def load(explicit: str | os.PathLike[str] | None = None,
         api_key=api_key,
         api_key_file=api_key_file,
         studioforge=scalar("studioforge"),
-        fallbacks=_parse_fallbacks(values["fallbacks"][0], values["fallbacks"][2], api_key),
+        fallbacks=_parse_fallbacks(values["fallbacks"][0], values["fallbacks"][2], api_key,
+                                   base_url),
         kiwix_bind=kiwix_bind,
         kiwix_port=kiwix_port,
         kiwix_url=kiwix_url.rstrip("/"),
@@ -446,6 +479,9 @@ def load(explicit: str | os.PathLike[str] | None = None,
         max_chars=scalar("max_chars"),
         search_pool=scalar("search_pool"),
         timeout_s=scalar("timeout_s"),
+        kiwix_timeout_s=scalar("kiwix_timeout_s"),
+        total_timeout_s=scalar("total_timeout_s"),
+        max_tokens=scalar("max_tokens"),
         hold_wait_s=scalar("hold_wait_s"),
         corpus_max_age_days=scalar("corpus_max_age_days"),
         web_bind=scalar("web_bind") or "127.0.0.1",
@@ -490,7 +526,7 @@ def show(cfg: Config) -> dict:
             value = list(cfg.web_hosts)
         elif setting.secret:
             value = "***" if value else ""
-        elif setting.key == "base_url":
+        elif setting.key in ("base_url", "kiwix_url"):
             value = redact_url(value)
         elif isinstance(value, Path):
             value = str(value)

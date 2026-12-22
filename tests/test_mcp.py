@@ -37,7 +37,7 @@ def served(config_file, monkeypatch):
 # ------------------------------------------------------- tool bodies (no SDK)
 
 def test_the_tool_set_is_exactly_the_read_only_five():
-    assert mcp_server.TOOL_NAMES == ("search", "ask", "status", "doctor", "zim_list")
+    assert mcp_server.TOOL_NAMES == ("search", "ask", "status", "doctor", "zim_list", "read")
     assert tuple(mcp_server.TOOLS) == mcp_server.TOOL_NAMES
     forbidden = {"serve_start", "serve_stop", "serve_recreate", "zimify", "zim_check_update"}
     assert not forbidden & set(mcp_server.TOOLS)
@@ -97,7 +97,7 @@ def test_status_zim_list_doctor_tools(served, monkeypatch):
 
         def json(self):
             return {"data": []}
-    monkeypatch.setattr(requests, "get", lambda *a, **k: Ok())
+    monkeypatch.setattr(requests.Session, "request", lambda *a, **k: Ok())
     doctor = mcp_server.tool_doctor()
     assert {"ok", "checks"} <= set(doctor)
 

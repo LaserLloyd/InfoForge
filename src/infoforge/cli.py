@@ -18,8 +18,10 @@ its own when the brain is down.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
+import os
 import shlex
 import signal
 import sys
@@ -35,6 +37,7 @@ from . import keys as keys_mod
 from . import settings_schema as schema
 from .config import (
     EXIT_CITATION,
+    EXIT_CONFIG,
     EXIT_NOT_IN_SOURCES,
     EXIT_OK,
     Config,
@@ -47,9 +50,10 @@ from .errors import (
     EXIT_INTERRUPTED,
     REASON_BY_EXIT,
     REASON_OTHER,
-    error_info,
+    info_for_code,
 )
 from .logging_ import event, note, warn
+from .textnorm import clean_line
 from .zimify import zimify
 
 CATALOG_URL = api.CATALOG_URL
@@ -67,9 +71,19 @@ def _dump(payload: dict) -> None:
 def _print_sources(sources: list[dict], stream=None) -> None:
     # Resolved at call time, not import time, so a redirected stdout is honoured.
     stream = stream or sys.stdout
-    print("Citations:", file=stream)
-    for i, src in enumerate(sources, 1):
-        print(f"[{i}] {src['title']} — {src['url']}", file=stream)
+    rows = [(f"[{i}] {src['title']} — {src['url']}"
+             + (f" ({src['archive']}, {src['archive_date']})" if src.get("archive_date") else ""),
+             src.get("cited")) for i, src in enumerate(sources, 1)]
+    if not any(cited for _, cited in rows):
+        print("Articles read:", file=stream)
+        print("\n".join(text for text, _ in rows), file=stream)
+        return
+    # Only what the answer names is its citation; the rest was merely read.
+    for heading, wanted in (("Citations:", True), ("Also read, not cited:", False)):
+        lines = [text for text, cited in rows if bool(cited) is wanted]
+        if lines:
+            print(heading, file=stream)
+            print("\n".join(lines), file=stream)
 
 
 # ---------------------------------------------------------------------- ask
@@ -100,6 +114,11 @@ def cmd_ask(args) -> int:
             print("CHECK: not found in the articles that were read: "
                   + ", ".join(result["unsupported_numbers"]))
             print()
+        if result["verdict"] != "not_in_sources":
+            for problem in result.get("citation_problems", []):
+                print(f"CHECK: the answer {problem}")
+            if result.get("answer_truncated"):
+                print("CHECK: the answer was cut off at max_tokens and may be incomplete")
         _print_sources(result["sources"])
         if result.get("attribution"):
             print()
@@ -134,15 +153,8 @@ def cmd_ask(args) -> int:
 
 def cmd_search(args) -> int:
     question = " ".join(args.question).strip()
-    try:
-        result = api.search(question, max_articles=args.max_articles, text=args.text,
-                            ensure=not args.no_ensure, config=args.config)
-    except InfoForgeError as exc:
-        if args.json:
-            _dump({"ok": False, "exit_code": exc.exit_code,
-                   "reason": REASON_BY_EXIT.get(exc.exit_code, REASON_OTHER),
-                   "query": question, "error": error_info(exc), "sources": []})
-        raise
+    result = api.search(question, max_articles=args.max_articles, text=args.text,
+                        ensure=not args.no_ensure, config=args.config)
     if args.json:
         _dump(result)
     else:
@@ -155,6 +167,26 @@ def cmd_search(args) -> int:
     return EXIT_OK
 
 
+# ---------------------------------------------------------------------- read
+
+def cmd_read(args) -> int:
+    result = api.read(" ".join(args.question), offset=args.offset, max_chars=args.max_chars,
+                      ensure=not args.no_ensure, config=args.config)
+    if args.json:
+        _dump(result)
+        return EXIT_OK
+    print(result["title"])
+    print(f"{result['url']} ({result['archive']}, {result['archive_date'] or 'date unknown'})")
+    print()
+    print(result["text"])
+    print()
+    if result["next_offset"] is not None:
+        print(f"[{result['next_offset']} of {result['total_chars']} characters; continue with "
+              f"--offset {result['next_offset']}]")
+    print(f"Attribution: {result['attribution']}")
+    return EXIT_OK
+
+
 # --------------------------------------------------------------------- serve
 
 def cmd_serve(args) -> int:
@@ -164,7 +196,7 @@ def cmd_serve(args) -> int:
         result = kiwix.ensure(cfg)
         print(f"container {kiwix.CONTAINER_NAME}: {result['state']} ({result['action']})")
         print(f"  serving: {', '.join(result['files'])}")
-        print(f"  url: {cfg.kiwix_url}")
+        print(f"  url: {cfg.kiwix_public_url}")
     elif action == "stop":
         result = kiwix.stop(cfg)
         print(f"container {kiwix.CONTAINER_NAME}: {result['state']} ({result['action']})")
@@ -298,13 +330,7 @@ def _zim_update(args) -> int:
         return code
     # `systemctl stop` and a shutdown send SIGTERM: let the switch undo itself.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    try:
-        result = api.zim_update(args.file, keep_previous=args.keep_previous,
-                                config=args.config)
-    except InfoForgeError as exc:
-        if args.json:
-            _dump({"ok": False, "exit_code": exc.exit_code, "error": error_info(exc)})
-        raise
+    result = api.zim_update(args.file, keep_previous=args.keep_previous, config=args.config)
     if args.json:
         _dump(result)
         return EXIT_OK
@@ -500,6 +526,8 @@ def cmd_zimify(args) -> int:
         # shlex.join so a title/description containing spaces stays one
         # argument when the printed command is pasted into a shell.
         print("    " + shlex.join(report["command"]))
+    if report.get("skipped"):
+        print(f"  not included (subfolders and hidden files): {', '.join(report['skipped'])}")
     event("zimify", built=report["built"], files=report["files"])
     return EXIT_OK
 
@@ -512,6 +540,8 @@ _QUERY_FLAGS: dict[str, dict[str, int]] = {
             "--max-articles": 1, "-h": 0, "--help": 0},
     "search": {"--json": 0, "--text": 0, "--no-ensure": 0, "--max-articles": 1,
                "-h": 0, "--help": 0},
+    "read": {"--json": 0, "--no-ensure": 0, "--offset": 1, "--max-chars": 1,
+             "-h": 0, "--help": 0},
 }
 
 
@@ -617,6 +647,19 @@ def build_parser() -> argparse.ArgumentParser:
                         help="override max_articles from the config")
     search.set_defaults(func=cmd_search)
 
+    read = sub.add_parser("read", help="print one article's text, by exact title or URL",
+                          allow_abbrev=False)
+    read.add_argument("question", metavar="article", nargs="+",
+                      help="the article's exact title, or a url from a search result")
+    read.add_argument("--json", action="store_true", help="machine-readable output")
+    read.add_argument("--offset", type=int, default=0, metavar="N",
+                      help="start at character N (next_offset of the previous part)")
+    read.add_argument("--max-chars", type=int, metavar="N",
+                      help=f"characters to print (default: max_chars; at most {api.MAX_READ_CHARS})")
+    read.add_argument("--no-ensure", action="store_true",
+                      help="never create/start the kiwix container: fail fast if it is down")
+    read.set_defaults(func=cmd_read)
+
     serve = sub.add_parser("serve", help="kiwix-serve container lifecycle")
     serve.add_argument("action", choices=("start", "stop", "status", "recreate"))
     serve.add_argument("--json", action="store_true", help="machine-readable (status only)")
@@ -688,21 +731,57 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _degrade_unprintable() -> None:
+    """Never crash on a character the console or pipe cannot encode: one Japanese
+    title used to end the run after the answer had been worked out."""
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, ValueError):
+            if stream.errors == "strict":
+                stream.reconfigure(errors="replace")
+
+
+def _failure_payload(args, exc: BaseException) -> dict:
+    if args.command == "search":
+        return api.failure(exc, query=clean_line(" ".join(args.question))[:200], sources=[])
+    return api.failure(exc)
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Run a command.  With ``--json`` there is one JSON object on every exit."""
+    _degrade_unprintable()
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
-    args = parser.parse_args(protect_query(raw))
+    line = protect_query(raw)
+    try:
+        args = parser.parse_args(line)
+    except SystemExit as exc:
+        if exc.code == EXIT_CONFIG and "--json" in (line[:line.index("--")] if "--" in line
+                                                    else line):
+            _dump(api.failure(InfoForgeError("the command line was not understood; the reason "
+                                             "is on stderr", code="usage_error")))
+        raise
     if args.command == "keys":
         args.name_given = args.name is not None
         args.name = args.name or keys_mod.PRIMARY
+    as_json = getattr(args, "json", False)
     try:
         return args.func(args)
-    except InfoForgeError as exc:
-        print(f"infoforge: error: {exc}", file=sys.stderr)
-        return exc.exit_code
     except KeyboardInterrupt:
+        if as_json:
+            _dump({"ok": False, "exit_code": EXIT_INTERRUPTED, "reason": REASON_OTHER,
+                   "error": info_for_code("interrupted")})
         print("infoforge: interrupted", file=sys.stderr)
         return EXIT_INTERRUPTED
+    except Exception as exc:
+        if not isinstance(exc, InfoForgeError) and os.environ.get("INFOFORGE_DEBUG"):
+            raise
+        payload = _failure_payload(args, exc)
+        if as_json:
+            _dump(payload)
+        print(f"infoforge: error: {payload['error']['message']}", file=sys.stderr)
+        if not isinstance(exc, InfoForgeError):
+            print("  (set INFOFORGE_DEBUG=1 to see the traceback)", file=sys.stderr)
+        return payload["exit_code"]
 
 
 if __name__ == "__main__":  # pragma: no cover

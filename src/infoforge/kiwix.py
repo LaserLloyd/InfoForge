@@ -28,7 +28,7 @@ from pathlib import Path
 
 import requests
 
-from .config import Config
+from .config import Config, redact_url
 from .errors import InfoForgeError
 from .logging_ import note, warn
 
@@ -346,7 +346,7 @@ def status(cfg: Config) -> dict:
     info = {
         "name": CONTAINER_NAME,
         "state": state,
-        "kiwix_url": cfg.kiwix_url,
+        "kiwix_url": cfg.kiwix_public_url,
         "configured": zim_files(cfg) if cfg.zim_dir.is_dir() else [],
         "serving": _serving_files() if state != "missing" else [],
     }
@@ -375,12 +375,14 @@ class Hit:
 
     @property
     def key(self) -> str:
-        """Dedupe identity: the content path, case- and encoding-normalised."""
-        return urllib.parse.unquote(self.url).rstrip("/").lower()
+        """Dedupe identity: the content path, whatever its encoding.  Capitals count:
+        "Iron maiden" and "Iron Maiden" are two articles."""
+        return urllib.parse.unquote(self.url).rstrip("/")
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+    """Words without case and punctuation, in any script; "C++" is not "C"."""
+    return re.sub(r"(?:(?!\+\+|#)[\W_])+", " ", text.lower()).strip()
 
 
 def _title_spellings(phrase: str) -> list[str]:
@@ -399,10 +401,13 @@ def _title_spellings(phrase: str) -> list[str]:
     return list(dict.fromkeys([first, cased]))
 
 
-def lookup_title(cfg: Config, books_name: str, phrase: str,
-                 session: requests.Session | None = None,
-                 errors: list[str] | None = None) -> Hit | None:
-    """The article (or redirect) whose address *is* ``phrase``, or None.
+def lookup_titles(cfg: Config, books_name: str, phrase: str,
+                  session: requests.Session | None = None,
+                  errors: list[str] | None = None) -> list[Hit]:
+    """The articles (or redirects) whose address *is* ``phrase``.
+
+    Two when capitals tell two articles apart: for "iron maiden" both the
+    device ("Iron maiden") and the band ("Iron Maiden").
 
     A Wikipedia archive stores every article under its title, so asking for it
     takes about a millisecond.  ``/suggest`` needs up to a second for a common
@@ -410,6 +415,7 @@ def lookup_title(cfg: Config, books_name: str, phrase: str,
     be missing.  Archives with other addresses simply answer 404 here.
     """
     get = (session or requests).get
+    found: list[Hit] = []
     for title in _title_spellings(phrase):
         path = urllib.parse.quote(title.replace(" ", "_"), safe="")
         url = f"/content/{quote_book(books_name)}/{path}"
@@ -419,12 +425,13 @@ def lookup_title(cfg: Config, books_name: str, phrase: str,
             warn(f"title lookup failed for {phrase!r}: {exc}")
             if errors is not None:
                 errors.append(f"title lookup: {type(exc).__name__}")
-            return None
+            return found
         if resp.status_code in (200, 301, 302, 303, 307, 308):
-            return Hit(url=url, title=title, from_suggest=True)
+            found.append(Hit(url=url, title=title, from_suggest=True))
+            continue
         if resp.status_code >= 500 and errors is not None:
             errors.append(f"title lookup: HTTP {resp.status_code}")
-    return None
+    return found
 
 
 def _edge_punctuation(text: str) -> bool:
@@ -624,7 +631,7 @@ def content_url(cfg: Config, result_url: str) -> str:
     book, article = split_content_path(result_url, url_root(cfg))
     if book is None:
         return result_url
-    return f"{cfg.kiwix_url}/content/{quote_book(book)}/{'/'.join(article)}"
+    return f"{cfg.kiwix_public_url}/content/{quote_book(book)}/{'/'.join(article)}"
 
 
 def _decoded(resp: requests.Response) -> str:
@@ -654,7 +661,8 @@ class Page:
 
 
 def fetch_page(cfg: Config, result_url: str,
-               session: requests.Session | None = None, *, _hops: int = 1) -> Page | None:
+               session: requests.Session | None = None, *,
+               errors: list[str] | None = None, _hops: int = 1) -> Page | None:
     """Fetch an article, following redirects to the article itself.
 
     Wikipedia archives are full of redirect titles ("AUSTRALIA", "Vaccines");
@@ -663,7 +671,7 @@ def fetch_page(cfg: Config, result_url: str,
     article reached through two titles is recognised as one.
     """
     book, _ = split_content_path(result_url, url_root(cfg))
-    got = _fetch(cfg, result_url, session)
+    got = _fetch(cfg, result_url, session, errors)
     if got is None or book is None:
         return None
     url, body = got
@@ -671,12 +679,12 @@ def fetch_page(cfg: Config, result_url: str,
     if stub and _hops > 0:
         path = urllib.parse.unquote(stub.group(1).strip()).removeprefix("./")
         target = f"/content/{quote_book(book)}/{urllib.parse.quote(path)}"
-        return fetch_page(cfg, target, session, _hops=_hops - 1)
+        return fetch_page(cfg, target, session, errors=errors, _hops=_hops - 1)
     return Page(url=url, html=body)
 
 
-def _fetch(cfg: Config, result_url: str,
-           session: requests.Session | None) -> tuple[str, str] | None:
+def _fetch(cfg: Config, result_url: str, session: requests.Session | None,
+           errors: list[str] | None = None) -> tuple[str, str] | None:
     """(served address, markup) of an article, or None.
 
     ``/raw/<book>/content/<path>`` first (no kiwix chrome around the text),
@@ -697,7 +705,9 @@ def _fetch(cfg: Config, result_url: str,
         try:
             resp = get(url, timeout=FETCH_TIMEOUT_S)
         except requests.exceptions.RequestException as exc:
-            warn(f"fetch failed for {url}: {exc}")
+            warn(f"fetch failed for {redact_url(url)}: {type(exc).__name__}")
+            if errors is not None:
+                errors.append(f"opening an article: {type(exc).__name__}")
             continue
         if resp.status_code == 404:
             continue
