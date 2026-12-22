@@ -101,6 +101,32 @@ def test_posts_from_other_sites_are_refused(site):
     assert site("POST", "/api/ask", "[]", **JSON)[0] == 400
 
 
+def test_other_sites_cannot_start_searches_and_a_get_has_no_body(site):
+    assert site("GET", "/api/search?q=emu", Sec_Fetch_Site="cross-site")[0] == 403
+    assert site("GET", "/api/status", "GET /x HTTP/1.1\r\n\r\n")[0] == 400
+
+
+def test_the_page_follows_a_renamed_archive_and_a_new_key(library, tmp_path):
+    cfg, server = library
+    server.add("Emu War", "The Emu War was a 1932 operation.")
+    path = tmp_path / "live.yaml"
+    keyfile = tmp_path / "k"
+    keyfile.write_text("one")
+    text = (f"model_id: m\nbase_url: http://h/v1\nkiwix_url: {server.url}\n"
+            f"zim_dir: {cfg.zim_dir}\napi_key_file: {keyfile}\nzims:\n  - file: NAME.zim\n")
+    path.write_text(text.replace("NAME", "wikipedia_en_all_nopic"))
+    from infoforge.config import load
+    page = web.Library(load(path))
+    assert page.search("emu war")["ok"]
+    server.books = {"renamed": server.books.pop("wikipedia_en_all_nopic")}
+    assert page.search("emu war")["error"]["code"] == "search_failed"
+    path.write_text(text.replace("NAME", "renamed"))
+    keyfile.write_text("two")
+    assert page.search("emu war")["ok"] and page.cfg.api_key == "two"
+    path.write_text("half: [")          # being written right now
+    assert page.search("emu war")["ok"]
+
+
 def test_an_uncited_answer_is_withheld(site, monkeypatch):
     monkeypatch.setattr(web.api, "ask", lambda q, **kw: {
         "ok": False, "exit_code": 4, "reason": "uncited", "answer": "made up",

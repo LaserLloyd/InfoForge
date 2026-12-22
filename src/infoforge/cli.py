@@ -2,7 +2,7 @@
 
 Exit codes are a contract other tools depend on (the table is in
 :mod:`infoforge.errors`):
-  0 ok · 2 config/usage · 3 nothing to ground on · 4 --strict citation failure
+  0 ok · 2 config/usage/fault · 3 nothing to ground on · 4 refused: cites nothing
   5 every LLM unreachable · 6 the model said the sources lack the answer.
 
 `ask --json` prints one JSON object on every exit except a crash, always with
@@ -21,6 +21,7 @@ import argparse
 import getpass
 import json
 import shlex
+import signal
 import sys
 import textwrap
 import time
@@ -295,13 +296,24 @@ def _zim_update(args) -> int:
             print("Nothing was changed. `infoforge zim update --go` downloads, checks and "
                   "switches to a newer dump.")
         return code
-    result = api.zim_update(args.file, keep_previous=args.keep_previous, config=args.config)
+    # `systemctl stop` and a shutdown send SIGTERM: let the switch undo itself.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        result = api.zim_update(args.file, keep_previous=args.keep_previous,
+                                config=args.config)
+    except InfoForgeError as exc:
+        if args.json:
+            _dump({"ok": False, "exit_code": exc.exit_code, "error": error_info(exc)})
+        raise
     if args.json:
         _dump(result)
         return EXIT_OK
     for row in result["updated"]:
         if row["action"] == "updated":
             print(f"{row['file']}: now the {row['latest']} dump (was {row['local_date']})")
+        elif row["action"] == "not_listed":
+            if not args.quiet:
+                print(f"{row['file']}: not in the Kiwix catalogue, left alone")
         elif not args.quiet:
             print(f"{row['file']}: already the newest dump ({row['latest']})")
     return EXIT_OK

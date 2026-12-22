@@ -87,7 +87,10 @@ def _check_llm(report: Report, cfg: Config, label: str, endpoint, timeout: float
     try:
         resp = get(endpoint.models_url, headers=headers, timeout=timeout)
     except requests.exceptions.RequestException as exc:
-        report.add(label, False, f"{redact_url(endpoint.base_url)} unreachable: {redact_url(str(exc))}")
+        why = redact_url(str(exc))
+        if endpoint.api_key and endpoint.api_key in why:
+            why = type(exc).__name__   # never repeat a key
+        report.add(label, False, f"{redact_url(endpoint.base_url)} unreachable: {why}")
         return
     if resp.status_code in (401, 403):
         if endpoint.api_key:

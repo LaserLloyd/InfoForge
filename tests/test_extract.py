@@ -72,3 +72,27 @@ def test_no_matching_keyword_falls_back_to_head():
 
 def test_zero_budget_returns_empty():
     assert smart_truncate("something", 0, "something") == ""
+
+
+def test_article_text_and_prose():
+    from infoforge.extract import read_article
+    page = ("<html><head><title>Emu War</title></head><body><h1>Emu War</h1>"
+            '<div class="hatnote">For other uses</div><table><tr><td><table><tr><td>Date 1932'
+            "</td></tr></table></td></tr></table><p>The war" '<sup class="reference">[12]</sup>'
+            " was lost. " + "More words. " * 120 + '</p><h2 id="References">References</h2>'
+            "<p>emu war emu war</p></body></html>")
+    got = read_article(page)
+    assert got.title == "Emu War"
+    assert "Date 1932" in got.text and "[12]" not in got.text and "emu war emu" not in got.text
+    assert got.prose.startswith("The war was lost.")
+
+
+def test_broken_pages_cost_no_more_time_than_whole_ones():
+    import time
+
+    from infoforge.extract import read_article
+    start = time.perf_counter()
+    for piece in ("<h1>", "<div ", "<sup ", '<sup class="reference">x', "<figcaption>x", "<table>"):
+        read_article(piece * (200_000 // len(piece)))
+    assert time.perf_counter() - start < 5
+    assert "after" in read_article('<p>a<sup class="reference">[1</p><p>after</p>').text

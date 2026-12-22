@@ -118,6 +118,44 @@ def test_ask_says_which_key_and_where(cfg, key, code):
     assert "infoforge keys set llm" in str(err.value) and "bad-key" not in str(err.value)
 
 
+@pytest.mark.parametrize("raw", ["sk-SECRET\n", "  sk-SECRET  ", "sk-SECRET\r"])
+def test_line_ends_around_a_key_are_removed(config_file, monkeypatch, raw):
+    monkeypatch.setenv("INFOFORGE_API_KEY", raw)
+    assert load().api_key == "sk-SECRET"
+
+
+def test_a_key_never_appears_in_an_error(config_file, monkeypatch, capsys):
+    monkeypatch.setenv("INFOFORGE_API_KEY", "sk-SEC\nRET")
+    with pytest.raises(ConfigError) as err:
+        load()
+    assert "sk-SEC" not in str(err.value)
+    monkeypatch.delenv("INFOFORGE_API_KEY")
+    config_file.write_text('model_id: m\napi_key: "sk-SECRET\nbase_url: http://h/v1\n')
+    with pytest.raises(ConfigError) as err:
+        load()
+    assert "sk-SECRET" not in str(err.value) and "line" in str(err.value)
+
+
+def test_a_key_in_a_transport_error_is_not_logged(cfg, capsys, monkeypatch):
+    import os
+    from dataclasses import replace
+    from pathlib import Path
+    cfg = replace(cfg, api_key="sk-SECRET", fallbacks=())
+
+    class S:
+        def post(self, *a, **k):
+            raise requests.exceptions.InvalidHeader("bad header 'Bearer sk-SECRET'")
+    with pytest.raises(answer.LLMUnreachableError):
+        answer.ask_llm(cfg, "p", session=S())
+    log = Path(os.environ["INFOFORGE_LOG"]).read_text()
+    assert "sk-SECRET" not in capsys.readouterr().err + log and "InvalidHeader" in log
+
+
+def test_a_key_typed_as_a_name_is_not_echoed(config_file, monkeypatch, capsys):
+    assert run(monkeypatch, "set", "sk-typed-here", typed="x\n") == 2
+    assert "sk-typed-here" not in capsys.readouterr().err
+
+
 def test_unknown_key_name(cfg):
     with pytest.raises(ConfigError, match="no key called"):
         keys.find(cfg, "sync")

@@ -401,6 +401,8 @@ def ask_llm(cfg: Config, prompt: str,
                   base_url=shown, ok=False, error="rejected")
             raise
         except (requests.exceptions.RequestException, RuntimeError) as exc:
+            if endpoint.api_key and endpoint.api_key in str(exc):
+                exc = RuntimeError(type(exc).__name__)   # never repeat a key
             attempts.append(Attempt(endpoint.model_id, shown, False, redact_url(str(exc))))
             event("llm_attempt", model_id=endpoint.model_id,
                   base_url=shown, ok=False, error=redact_url(str(exc)))
@@ -441,17 +443,34 @@ def cited_titles(answer_text: str, sources: list[Source]) -> list[str]:
                for n in re.findall(r"\d+", match.group(0))}
     out = []
     for i, src in enumerate(sources, 1):
-        named = False
-        for form in {src.title, re.sub(r"\s*\([^)]*\)\s*$", "", src.title)}:
-            words = _normalize(form)
-            if " " in words:
-                named = named or f" {words} " in haystack
-            elif form and form != form.lower() or not form.isalnum():
-                named = named or bool(form) and re.search(
-                    rf"(?<!\w){re.escape(form)}(?!\w)", answer_text) is not None
-        if named or i in numbers:
+        forms = {src.title, re.sub(r"\s*\([^)]*\)\s*$", "", src.title)} - {""}
+        if i in numbers or any(_names(form, answer_text, haystack) for form in forms):
             out.append(src.title)
     return out
+
+
+#: What stands before a title that is an ordinary word or a number.
+_CUE = r"(?:according to|per|see|source:?|article|titled|as|by)\s+(?:the\s+)?(?:article\s+)?"
+_OPEN, _CLOSE = "[\"'\u201c\u2018\u00ab\u300c\u300e*_`]+", "[\"'\u201d\u2019\u00bb\u300d\u300f*_`]"
+
+
+def _names(form: str, answer_text: str, haystack: str) -> bool:
+    """Does the answer name the article ``form``?
+
+    Several words count wherever they stand together.  One word must be spelled
+    as the title is; and when that spelling is an ordinary word or a number
+    ("install", "1969"), it must be introduced ("according to 1969") or quoted,
+    or "in 1969" would cite an article about the year.
+    """
+    if " " in _normalize(form):
+        return f" {_normalize(form)} " in haystack
+    word = re.escape(form)
+    left = r"(?<![^\W_])" if form[0].isascii() and form[0].isalnum() else ""
+    right = r"(?![^\W_])" if form[-1].isascii() and form[-1].isalnum() else ""
+    if form.isascii() and form == form.lower() and form.isalnum():
+        return bool(re.search(rf"(?i:{_CUE}){_OPEN[:-1]}*{word}{right}", answer_text)
+                    or re.search(rf"{_OPEN}{word}{_CLOSE}", answer_text))
+    return re.search(left + word + right, answer_text) is not None
 
 
 #: "[2]", "[1, 3]", "Source 2", "Sources 1 and 3".

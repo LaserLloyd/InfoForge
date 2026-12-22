@@ -11,7 +11,7 @@
 | Tool | Arguments | What it does |
 |---|---|---|
 | `search` | `query: str`, `max_articles: int \| None = None`, `include_text: bool = False` | Search the offline library; returns ranked articles (title, url, score, chars). Set include_text to get each article's extracted text (cut around the query's keywords) so you can answer from it yourself. Never starts the kiwix container. |
-| `ask` | `question: str`, `strict: bool = False`, `max_articles: int \| None = None` | Answer a question using ONLY retrieved articles, with citations and attribution. Calls the LLM configured for InfoForge. Check ok/reason: 'no_sources' (3) and 'not_in_sources' (6) mean the library does not contain the answer; do not answer from memory instead. Never starts the kiwix container. |
+| `ask` | `question: str`, `strict: bool = True`, `max_articles: int \| None = None` | Answer a question using ONLY retrieved articles, with citations and attribution. Calls the LLM configured for InfoForge. Check ok/reason: 'no_sources' (3) and 'not_in_sources' (6) mean the library does not contain the answer; do not answer from memory instead. 'uncited' (4) is a refused reply that named no article (strict=false accepts it). 'config' (2) with error.code 'search_failed' is a fault of the library, not an answer. Never starts the kiwix container. |
 | `status` | (none) | Kiwix container state, what it serves, and whether kiwix-serve answers. |
 | `doctor` | (none) | Run InfoForge's health checks (config, ZIMs, kiwix, search, LLM endpoints). |
 | `zim_list` | (none) | List configured ZIM archives and whether each exists on disk. |

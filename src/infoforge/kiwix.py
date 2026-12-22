@@ -70,6 +70,19 @@ def image_ref(cfg: Config) -> str:
     return f"{IMAGE}:{cfg.kiwix_image_tag}"
 
 
+def managed(cfg: Config) -> bool:
+    """Is the kiwix-serve at ``kiwix_url`` the container this program runs?
+
+    An explicit ``kiwix_url`` is somebody else's server unless it is exactly the
+    address the container publishes.
+    """
+    if cfg.sources.get("kiwix_url", "derived") == "derived":
+        return True
+    parts = urllib.parse.urlparse(cfg.kiwix_url)
+    return (parts.hostname in ("127.0.0.1", "localhost", cfg.kiwix_bind)
+            and parts.port == cfg.kiwix_port and parts.path in ("", "/"))
+
+
 def podman_available() -> bool:
     """True when a ``podman`` binary is on PATH.
 

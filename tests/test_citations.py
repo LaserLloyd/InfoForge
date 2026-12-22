@@ -31,6 +31,20 @@ def test_a_named_or_numbered_source_is_a_citation(answer):
     assert cited_titles(answer, [src("Moon"), src("Earth")]) == ["Moon"]
 
 
+@pytest.mark.parametrize("title,answer,cited", [
+    ("1969", "According to 1969, the landing was in July.", True),
+    ("1969", "It happened in 1969.", False),
+    ("東京", "「東京」によると、首都です。", True),
+    ("東京タワー", "東京タワーによると、333メートルです。", True),
+    ("Water", "According to _Water_, it boils.", True),
+    ("install", "According to install, run make.", True),
+    ("install", "Then install it.", False),
+    ("iPhone", "The iPhone was sold in 2007.", True),
+])
+def test_one_word_titles(title, answer, cited):
+    assert bool(cited_titles(answer, [src(title)])) is cited
+
+
 def test_several_numbers_and_a_title_with_a_qualifier():
     sources = [src("Mercury (planet)"), src("Venus"), src("Mars")]
     assert cited_titles("Both do [1, 3].", sources) == ["Mercury (planet)", "Mars"]

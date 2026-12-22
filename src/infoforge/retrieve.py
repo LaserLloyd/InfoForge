@@ -30,16 +30,7 @@ from dataclasses import dataclass
 import requests
 
 from .config import Config
-from .extract import (
-    article_html,
-    best_window,
-    excerpt,
-    page_title,
-    prose,
-    smart_truncate,
-    stem,
-    strip_html,
-)
+from .extract import best_window, excerpt, read_article, smart_truncate, stem
 from .kiwix import (
     Hit,
     SearchFailedError,
@@ -49,6 +40,7 @@ from .kiwix import (
     lookup_title,
     search,
     suggest,
+    url_root,
 )
 from .logging_ import warn
 
@@ -130,6 +122,18 @@ class Source:
     text: str
     score: float = 0.0
     excerpt: str = ""      # the passage closest to the question
+
+
+class Sources(list):
+    """The sources found, plus ``errors``: the lookups that failed on the way.
+
+    With errors, better articles may exist, so "the articles do not say" is not
+    something the library has established.
+    """
+
+    def __init__(self, items=(), errors=()):
+        super().__init__(items)
+        self.errors = list(errors)
 
 
 # ------------------------------------------------------------------ keywords
@@ -508,17 +512,18 @@ def retrieve(cfg: Config, question: str, max_articles: int | None = None,
         page = fetch_page(cfg, hit.url, session=session)
         if page is None:
             continue
-        text = strip_html(article_html(page.html))
+        article = read_article(page.html)
+        text = article.text
         if not text:
             continue
-        real = Hit(url=page.url, title=hit.title)
+        real = Hit(url=page.url.removeprefix(url_root(cfg)), title=hit.title)
         if real.key != hit.key or hit.from_suggest:
-            real.title = page_title(page.html) or hit.title
+            real.title = article.title or hit.title
         if real.key in seen:
             continue
         seen[real.key] = index
         _, share = best_window(text, aim.split(), 400)
-        row = (hit.score + _SCORE_PASSAGE * share, index, real, text, page.html)
+        row = (hit.score + _SCORE_PASSAGE * share, index, real, text, article.prose)
         # A disambiguation page ("X may refer to ...") grounds nothing: used
         # only when there is no real article at all.
         (stubs if _DISAMBIG_BODY.search(text[:400]) else opened).append(row)
@@ -530,13 +535,13 @@ def retrieve(cfg: Config, question: str, max_articles: int | None = None,
         warn("part of the search failed, so better articles may be missing: "
              + "; ".join(dict.fromkeys(errors)))
     best = sorted(opened, key=lambda r: (-r[0], r[1])) or stubs[:1]
-    return [
+    return Sources((
         Source(
             title=hit.title,
             url=content_url(cfg, hit.url),
             text=smart_truncate(text, cfg.max_chars, aim),
             score=round(score, 2),
-            excerpt=excerpt(prose(markup), aim),
+            excerpt=excerpt(prose, aim),
         )
-        for score, _, hit, text, markup in best[:want]
-    ]
+        for score, _, hit, text, prose in best[:want]
+    ), dict.fromkeys(errors))

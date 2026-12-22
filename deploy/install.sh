@@ -4,6 +4,9 @@
 #
 #   deploy/install.sh                    install / upgrade
 #   deploy/install.sh --pull             ... and pull the pinned kiwix-serve image first
+#   deploy/install.sh --with-web         ... and keep the reader page running (infoforge web)
+#   deploy/install.sh --with-health      ... and check the library every 30 minutes
+#   deploy/install.sh --with-update      ... and fetch a newer dump once a month
 #   deploy/install.sh --uninstall        remove the service, container and CLI (keeps your data)
 #   deploy/install.sh --migrate-localwiki   OPTIONAL: adopt the predecessor's settings (see the LEGACY block)
 #
@@ -53,7 +56,7 @@ need() {
 }
 
 usage() {
-    sed -n '3,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # =============================================================================

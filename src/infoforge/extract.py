@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import dataclass
 from html.parser import HTMLParser
 
 # Tags whose start implies a line break in the extracted text, so sentences
@@ -48,55 +49,108 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data)
 
 
-#: Footnote markers ("[12]") are not prose, and a model that copies one would
-#: look as if it were citing source 12.
-_FOOTNOTE_MARK = re.compile(
-    r"""<sup\b[^>]*class=["'][^"']*\breference\b[^"']*["'][^>]*>.*?</sup>""", re.S | re.I)
+_SPACE = re.compile(r"\s+")
 #: Where an encyclopedia article stops being an article.
-_BACK_MATTER = re.compile(
-    r"""<h2\b[^>]*\bid=["'](?:References|External_links)["']""", re.I)
-_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
+_BACK_MATTER = frozenset(("references", "external_links"))
+#: Notices, captions and edit links: on the page, but not the article's words.
+_NOT_PROSE_CLASSES = frozenset(("hatnote", "shortdescription", "mw-editsection", "thumb",
+                                "thumbcaption"))
 
 
-def article_html(html_text: str) -> str:
-    """The article part of a page: no footnote markers, no reference list.
+class _ArticleReader(HTMLParser):
+    """One pass over a page: its title, the text for the model, the prose for a person.
 
-    A long reference list repeats the topic's words many times over, so it
-    attracts any "best passage" search while answering nothing.
+    * ``text`` leaves out scripts, footnote markers ("[12]" would look like a
+      citation of source 12) and everything from the reference list on, which
+      repeats the topic's words and attracts any passage search.
+    * ``prose`` also leaves out the heading, tables, captions and notices.  The
+      model keeps those: the figure it needs often stands only in the info box.
+
+    A parser and not a set of patterns, so a broken page costs no more time than
+    a whole one.
     """
-    text = _FOOTNOTE_MARK.sub("", html_text)
-    cut = _BACK_MATTER.search(text)
-    if cut and cut.start() > 1000:
-        text = text[:cut.start()]
-    return text
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.title = ""
+        self.text: list[str] = []
+        self.prose: list[str] = []
+        self._seen = 0
+        self._ended = False
+        self._drop: list | None = None        # [tag, depth]: skipped in both
+        self._hide: list | None = None        # [tag, depth]: skipped in the prose
+
+    def _break(self) -> None:
+        self.text.append("\n")
+        self.prose.append("\n")
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _BLOCK_TAGS and self._drop and self._drop[0] == "sup":
+            self._drop = None                 # an unclosed marker ends with its block
+        for region in (self._drop, self._hide):
+            if region and region[0] == tag:
+                region[1] += 1
+        if self._drop:
+            return
+        named = dict(attrs) if attrs else {}
+        classes = set((named.get("class") or "").split())
+        if tag in _DROP_TAGS or (tag == "sup" and "reference" in classes):
+            self._drop = [tag, 1]
+            if tag != "sup":
+                self._break()
+            return
+        if tag == "h2" and self._seen > 1000 \
+                and (named.get("id") or "").lower() in _BACK_MATTER:
+            self._ended = True
+        if not self._hide and (tag in ("h1", "table", "figcaption")
+                               or (tag in ("div", "span", "figure")
+                                   and classes & _NOT_PROSE_CLASSES)):
+            self._hide = [tag, 1]
+            self.prose.append(" ")
+        if tag in _BLOCK_TAGS:
+            self._break()
+
+    def handle_endtag(self, tag):
+        for name in ("_drop", "_hide"):
+            region = getattr(self, name)
+            if region and region[0] == tag:
+                region[1] -= 1
+                if region[1] <= 0:
+                    setattr(self, name, None)
+
+    def handle_data(self, data):
+        if self._drop:
+            if self._drop[0] == "title" and not self.title:
+                self.title = data
+            return
+        if self._ended:
+            return
+        self._seen += len(data)
+        self.text.append(data)
+        if not self._hide:
+            self.prose.append(data)
 
 
-_INNER_TABLE = re.compile(r"<table\b(?:(?!<table\b).)*?</table>", re.S | re.I)
-_NOT_PROSE = re.compile(
-    r"""<h1\b.*?</h1>|<(div|span|figure)\b[^>]*class=["'][^"']*\b(?:hatnote|shortdescription|"""
-    r"""mw-editsection|thumb|thumbcaption)\b[^"']*["'][^>]*>.*?</\1>|<figcaption\b.*?</figcaption>""",
-    re.S | re.I)
+@dataclass
+class Article:
+    title: str
+    text: str      # for the model
+    prose: str     # for a person
 
 
-def prose(html_text: str) -> str:
-    """The running text of an article: no info box, tables, captions or notices.
-
-    This is what a person is shown.  The model is given the tables too, because
-    the figure it needs often stands only in the info box.
-    """
-    text = article_html(html_text)
-    for _ in range(8):   # tables nest: take the innermost ones away first
-        text, n = _INNER_TABLE.subn(" ", text)
-        if not n:
-            break
-    plain = strip_html(_NOT_PROSE.sub(" ", text)).replace("\ufeff", "")
-    return plain if len(plain) >= 200 else strip_html(html_text)
-
-
-def page_title(html_text: str) -> str:
-    """The page's own ``<title>`` (the article's real name after a redirect)."""
-    match = _TITLE.search(html_text[:20000])
-    return strip_html(match.group(1)) if match else ""
+def read_article(html_text: str) -> Article:
+    """Title, text and prose of a page.  Falls back to the plain text of a broken one."""
+    reader = _ArticleReader()
+    try:
+        reader.feed(html_text)
+        reader.close()
+    except Exception:
+        plain = strip_html(html_text)
+        return Article("", plain, plain)
+    text = _SPACE.sub(" ", "".join(reader.text)).replace("\ufeff", "").strip()
+    prose = _SPACE.sub(" ", "".join(reader.prose)).replace("\ufeff", "").strip()
+    return Article(_SPACE.sub(" ", reader.title).strip(), text,
+                   prose if len(prose) >= 200 else text)
 
 
 def strip_html(html_text: str) -> str:

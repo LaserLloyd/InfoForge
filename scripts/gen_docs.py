@@ -101,8 +101,8 @@ def render_cli() -> str:
         "should always put `--` before it.", "",
         "## Exit codes", "",
         "See [errors.md](errors.md) for the full table; in short: 0 ok, 1 doctor found a "
-        "failing check, 2 config/usage/infrastructure, 3 no sources, 4 `--strict` "
-        "uncited, 5 LLM unreachable, 6 not in the sources.", "",
+        "failing check, 2 config/usage/infrastructure, 3 no sources, 4 refused "
+        "because it cites nothing, 5 LLM unreachable, 6 not in the sources.", "",
     ]
     for name, sub in _subparsers(parser).items():
         out += [f"## `infoforge {name}`", "", (sub.description or
@@ -173,7 +173,7 @@ def render_errors() -> str:
         0: "Answered, grounded in retrieved sources.",
         2: "Config, usage or infrastructure error (see the codes below).",
         3: "Nothing relevant found; no answer was invented.",
-        4: "`--strict`: the answer cited none of its sources.",
+        4: "The answer cited none of its sources, so it is refused (`--allow-uncited` accepts it).",
         5: "Every LLM endpoint was unreachable (sources are still printed).",
         6: "Articles were found but do not contain the answer.",
     }

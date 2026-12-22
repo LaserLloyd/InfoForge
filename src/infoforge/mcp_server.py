@@ -84,13 +84,15 @@ def tool_search(query: str, max_articles: int | None = None,
     return {"ok": True, **result}
 
 
-def tool_ask(question: str, strict: bool = False,
+def tool_ask(question: str, strict: bool = True,
              max_articles: int | None = None) -> dict:
     """Answer a question using ONLY retrieved articles, with citations and attribution.
 
     Calls the LLM configured for InfoForge. Check ok/reason: 'no_sources' (3) and
     'not_in_sources' (6) mean the library does not contain the answer; do not
-    answer from memory instead. Never starts the kiwix container.
+    answer from memory instead. 'uncited' (4) is a refused reply that named no
+    article (strict=false accepts it). 'config' (2) with error.code 'search_failed'
+    is a fault of the library, not an answer. Never starts the kiwix container.
     """
     return api.ask(question, strict=strict, max_articles=max_articles, ensure=False,
                    config=_config_path)
@@ -182,7 +184,7 @@ def build_server():
         return await asyncio.to_thread(tool_search, query, max_articles, include_text)
 
     @register
-    async def ask(question: str, strict: bool = False,
+    async def ask(question: str, strict: bool = True,
                   max_articles: int | None = None) -> dict[str, Any]:
         return await asyncio.to_thread(tool_ask, question, strict, max_articles)
 

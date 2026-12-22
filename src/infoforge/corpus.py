@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -30,12 +31,13 @@ from datetime import date, datetime
 from pathlib import Path
 
 import requests
+import yaml
 
 from . import kiwix
 from .config import Config, Zim
 from .errors import InfoForgeError
-from .extract import article_html, page_title, strip_html
-from .logging_ import event, note
+from .extract import read_article
+from .logging_ import event, log_path, note
 
 CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries"
 #: Archives and their checksums are only ever taken from this domain.
@@ -48,6 +50,9 @@ SPARE_BYTES = 5 * 1024**3
 CHUNK = 4 * 1024 * 1024
 #: A new dump with fewer articles than this share of the old one is refused.
 MIN_ARTICLE_SHARE = 0.8
+#: How long `health` waits for an update that is switching archives right now.
+SWITCH_WAIT_S = 180
+RESTART_EVERY_S = 6 * 3600
 
 Notify = Callable[[str], None] | None
 
@@ -127,12 +132,12 @@ def probe(cfg: Config, book: str, session: requests.Session | None = None,
             problems.append(f"HTTP {resp.status_code} for a random article")
             continue
         page = kiwix.fetch_page(cfg, where.removeprefix(kiwix.url_root(cfg)), session=session)
-        text = strip_html(article_html(page.html)) if page else ""
-        if not text:
+        article = read_article(page.html) if page else None
+        if article is None or not article.text:
             problems.append("a random article opened empty")
             continue
         opened += 1
-        title = page_title(page.html) or urllib.parse.unquote(
+        title = article.title or urllib.parse.unquote(
             where.rsplit("/", 1)[-1]).replace("_", " ")
         words = [w for w in re.findall(r"[^\W_]+", title) if len(w) > 2]
         if words and kiwix.search(cfg, book, " ".join(words[:4]), 5, session=session,
@@ -164,46 +169,58 @@ def health(cfg: Config, *, fix: bool = False, session: requests.Session | None =
     """Does the library answer?  ``{"ok", "problems", "warnings", "fixed", "archives"}``.
 
     Only retrieval counts: a chat model that is away is not a fault here.  With
-    ``fix`` the two things this machine can put right by itself are put right:
-    a stopped or stale container, and an update that was cut off mid-swap.
+    ``fix`` the things this machine can put right by itself are put right: a
+    stopped or stale container, and an update that was cut off mid-switch.
     """
     report = _health(cfg, session)
-    if report["ok"] or not fix:
-        return report
-    try:
-        with _update_lock(cfg.zim_dir):
-            return _repair(cfg, report, session)
-    except UpdateError:
-        # The library is away for the seconds an update needs to switch over;
-        # repairing now would pull the files from under it.
-        return {**report, "ok": True, "problems": [],
-                "warnings": [*report["warnings"], "an update is running; checked again later"]}
-    except OSError as exc:
-        report["problems"].append(f"repair failed: {exc.strerror} ({cfg.zim_dir})")
-        return report
+    if not report["ok"]:
+        # An update takes the library away for the seconds it needs to switch.
+        # Wait for that to end and look again, rather than report it or, worse,
+        # repair files that are being moved.
+        try:
+            with _lock(cfg, "switch", wait=SWITCH_WAIT_S):
+                report = _health(cfg, session)
+                if fix and not report["ok"]:
+                    report = _repair(cfg, report, session)
+        except UpdateError as exc:
+            report["problems"].append(str(exc))
+    return {k: v for k, v in report.items() if not k.startswith("_")}
 
 
 def _repair(cfg: Config, report: dict, session: requests.Session | None) -> dict:
-    fixed = []
-    for zim in cfg.enabled_zims:
-        if _restore_previous(cfg.zim_dir / zim.file):
-            fixed.append(f"put the previous {zim.file} back")
-    if kiwix.podman_available():
-        try:
-            if kiwix.is_up(cfg, session=session):
+    fixed: list[str] = []
+    try:
+        undone = _finish_interrupted(cfg)
+        if undone:
+            fixed.append(undone)
+        for zim in cfg.enabled_zims:
+            if _restore_previous(cfg.zim_dir / zim.file):
+                fixed.append(f"put the previous {zim.file} back")
+        if not kiwix.managed(cfg):
+            pass    # somebody else's kiwix-serve: nothing here can restart it
+        elif not kiwix.is_up(cfg, session=session):
+            action = kiwix.ensure(cfg)["action"]
+            if action == "none":   # "running", yet it does not answer
                 kiwix.recreate(cfg)
-                fixed.append("recreated the kiwix container")
-            else:
-                action = kiwix.ensure(cfg)["action"]
-                if action == "none":   # "running", yet it does not answer
-                    kiwix.recreate(cfg)
-                    action = "recreated"
-                fixed.append(f"{action} the kiwix container")
+                action = "recreated"
+            fixed.append(f"{action} the kiwix container")
+        elif not undone and report["_restart"] and _restart_allowed():
+            kiwix.recreate(cfg)
+            fixed.append("recreated the kiwix container")
+        if fixed:
             _wait_up(cfg, session)
-        except InfoForgeError as exc:
-            report["problems"].append(f"repair failed: {str(exc).splitlines()[0]}")
-            return report
+    except (InfoForgeError, OSError) as exc:
+        report["problems"].append(f"repair failed: {str(exc).splitlines()[0]}")
+        report["fixed"] = fixed
+        return report
+    if not fixed:
+        return report
     before = report["problems"]
+    try:   # the config may name another file now
+        from .config import load
+        cfg = load(cfg.path) if cfg.path else cfg
+    except InfoForgeError:
+        pass
     report = _health(cfg, session)
     report["fixed"] = fixed
     report["was"] = before
@@ -211,10 +228,25 @@ def _repair(cfg: Config, report: dict, session: requests.Session | None) -> dict
     return report
 
 
+def _restart_allowed() -> bool:
+    """A restart that did not help is not repeated all day: once in six hours."""
+    path = log_path().with_name("restart.stamp")
+    try:
+        if time.time() - path.stat().st_mtime < RESTART_EVERY_S:
+            return False
+    except OSError:
+        pass
+    with contextlib.suppress(OSError):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    return True
+
+
 def _health(cfg: Config, session: requests.Session | None) -> dict:
     problems: list[str] = []
     warnings: list[str] = []
     archives: list[dict] = []
+    restart = False     # is there a problem that a new container could solve?
     if not cfg.enabled_zims:
         problems.append("no archive is enabled in the config's zims: list")
     up = kiwix.is_up(cfg, session=session)
@@ -228,9 +260,8 @@ def _health(cfg: Config, session: requests.Session | None) -> dict:
         archives.append(row)
         path = cfg.zim_dir / zim.file
         if local:
-            managed = cfg.sources.get("kiwix_url", "derived") == "derived"
             fault = check_file(path) if path.exists() else \
-                "is missing from zim_dir" if managed else ""
+                "is missing from zim_dir" if kiwix.managed(cfg) else ""
             if fault:
                 problems.append(f"{zim.file} {fault}")
         if not up:
@@ -238,6 +269,7 @@ def _health(cfg: Config, session: requests.Session | None) -> dict:
         book = by_name.get(zim.books_name)
         if served is not None and book is None:
             problems.append(f"kiwix-serve is not serving {zim.file}")
+            restart = restart or (path.exists() and not check_file(path))
             continue
         if book:
             row.update(date=book.date or None, articles=book.articles,
@@ -249,12 +281,13 @@ def _health(cfg: Config, session: requests.Session | None) -> dict:
         fault = probe(cfg, zim.books_name, session=session)
         if fault:
             problems.append(f"{zim.file}: {fault}")
+            restart = restart or not (book and (book.fulltext is False or not book.articles))
         if (cfg.corpus_max_age_days and row["age_days"]
                 and row["age_days"] > cfg.corpus_max_age_days):
             warnings.append(f"{zim.file} was made on {row['date']}, {row['age_days']} days "
                             "ago (`infoforge zim check-update`)")
     return {"ok": not problems, "problems": problems, "warnings": warnings, "fixed": [],
-            "archives": archives}
+            "archives": archives, "_restart": restart}
 
 
 def _wait_up(cfg: Config, session: requests.Session | None, seconds: float = 30) -> bool:
@@ -366,18 +399,35 @@ def check_update(cfg: Config, zim: Zim, session: requests.Session | None = None)
 # ------------------------------------------------------------------- the update
 
 @contextlib.contextmanager
-def _update_lock(zim_dir: Path) -> Iterator[None]:
-    """One update at a time; the lock dies with the process."""
+def _lock(cfg: Config, name: str, wait: float = 0) -> Iterator[None]:
+    """A named lock that dies with the process, kept beside the event log.
+
+    ``update`` is held for a whole update, download included; ``switch`` only
+    while files change places, so the health check keeps its eyes open during a
+    download of several hours.  Not in ``zim_dir``, which may be read-only.
+    """
     try:
         import fcntl
     except ImportError:   # pragma: no cover - Windows has no flock
         yield
         return
-    with open(zim_dir / ".infoforge-update.lock", "w", encoding="utf-8") as fh:
-        try:
-            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise UpdateError("another update is already running") from None
+    digest = hashlib.sha256(str(cfg.zim_dir).encode()).hexdigest()[:12]
+    path = log_path().with_name(f"{name}-{digest}.lock")
+    end = time.monotonic() + wait
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fh = open(path, "w", encoding="utf-8")
+    except OSError as exc:
+        raise UpdateError(f"cannot write {path} ({exc.strerror})") from None
+    with fh:
+        while True:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= end:
+                    raise UpdateError("another update is already running") from None
+                time.sleep(0.5)
         yield
 
 
@@ -431,6 +481,9 @@ def download(release: Release, part: Path, notify: Callable[[str], None]) -> Non
                     if time.monotonic() - shown > 30:
                         shown = time.monotonic()
                         notify(f"{have / 1e9:.1f} of {total / 1e9:.1f} GB")
+                # On the disk, not only in memory, before anything relies on it.
+                fh.flush()
+                os.fsync(fh.fileno())
             if total and have < total:
                 raise UpdateError(f"the download stopped at {have:,} of {total:,} bytes; "
                                   "run the command again to continue it")
@@ -460,21 +513,99 @@ def _restore_previous(path: Path) -> bool:
     return True
 
 
-def _config_with_file(cfg: Config, old: str, new: str) -> str:
-    """The config text with the archive renamed, or an error before anything runs."""
+def _renamed_config(cfg: Config, old: str, new: str) -> str:
+    """The config text of this moment with archive ``old`` called ``new``.
+
+    Read when it is needed, never earlier: a download takes hours, and what was
+    changed in the file meanwhile must survive.  The result is compared as YAML:
+    exactly that entry's ``file`` differs, or nothing is written.
+    """
     if cfg.path is None or cfg.sources.get("zims") != "file":
         raise UpdateError(f"{old} has its date in its name and the zims list is not in a "
                           "config file, so it cannot be switched to the new name")
-    text = cfg.path.read_text(encoding="utf-8")
-    pattern = re.compile(r"(?<![\w.-])" + re.escape(old) + r"(?![\w.-])")
-    lines = [i for i, line in enumerate(text.splitlines())
-             if pattern.search(line.split(" #", 1)[0]) and not line.lstrip().startswith("#")]
-    if len(lines) != 1:
-        raise UpdateError(f"{cfg.path} names {old} {len(lines)} times; expected once, so "
-                          "it cannot be edited safely")
-    parts = text.splitlines(keepends=True)
-    parts[lines[0]] = pattern.sub(lambda _: new, parts[lines[0]], count=1)
-    return "".join(parts)
+    try:
+        text = cfg.path.read_text(encoding="utf-8")
+        wanted = yaml.safe_load(text)
+        entries = [z for z in wanted["zims"] if z.get("file") == old]
+        if len(entries) != 1:
+            raise ValueError
+        entries[0]["file"] = new
+        for hit in re.finditer(r"(?<![\w.-])" + re.escape(old) + r"(?![\w.-])", text):
+            candidate = text[:hit.start()] + new + text[hit.end():]
+            if yaml.safe_load(candidate) == wanted:
+                return candidate
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
+        pass
+    raise UpdateError(f"the entry for {old} in {cfg.path} cannot be edited safely; give the "
+                      "archive a name without a date, or change the entry by hand")
+
+
+# The switch writes down what it is about to do before it moves a file, so that
+# whatever stops it (an error, a signal, a power cut) can be undone afterwards
+# from the files alone.
+
+def _journal_path(cfg: Config) -> Path:
+    return cfg.zim_dir / ".infoforge-switch.json"
+
+
+def _sync_dir(path: Path) -> None:
+    with contextlib.suppress(OSError):
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _undo_switch(cfg: Config, journal: dict, new_goes_to: str) -> None:
+    """Put the old archive, its name in the config and its container back."""
+    folder = cfg.zim_dir
+    current, target = folder / journal["old"], folder / journal["new"]
+    previous = previous_path(current)
+    if previous.exists():
+        if target.exists():
+            os.replace(target, folder / new_goes_to)
+        os.replace(previous, current)
+    _sync_dir(folder)
+    problem = None
+    if journal["new"] != journal["old"]:
+        try:
+            _replace_text(cfg.path, _renamed_config(cfg, journal["new"], journal["old"]))
+        except UpdateError as exc:
+            names = [z.file for z in cfg.zims]
+            with contextlib.suppress(OSError, yaml.YAMLError, TypeError, KeyError):
+                loaded = yaml.safe_load(cfg.path.read_text(encoding="utf-8"))
+                names = [z.get("file") for z in loaded["zims"]]
+            problem = None if journal["old"] in names else exc
+        except OSError as exc:
+            problem = exc
+    _journal_path(cfg).unlink(missing_ok=True)
+    kiwix.recreate(replace(cfg, zims=tuple(
+        replace(z, file=journal["old"]) if z.file == journal["new"] else z for z in cfg.zims)))
+    _wait_up(cfg, None)
+    if problem:
+        raise UpdateError(f"the old archive is served again, but {cfg.path} still names "
+                          f"{journal['new']}: write {journal['old']} there ({problem})")
+
+
+def _finish_interrupted(cfg: Config) -> str:
+    """Undo a switch that was cut off before its archive was accepted."""
+    path = _journal_path(cfg)
+    try:
+        journal = json.loads(path.read_text(encoding="utf-8"))
+        old, new, release = journal["old"], journal["new"], journal["release"]
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError, KeyError, TypeError):
+        path.unlink(missing_ok=True)
+        return ""
+    if not previous_path(cfg.zim_dir / old).exists():
+        # Cut off before the first move, or after the new archive was accepted.
+        path.unlink(missing_ok=True)
+        return ""
+    # Complete but never accepted: kept as a finished download, to be checked again.
+    _undo_switch(cfg, {"old": old, "new": new}, f"{release}.part")
+    return f"undid an update that was cut off; {old} is back"
 
 
 def update(cfg: Config, zim: Zim, *, keep_previous: bool = False,
@@ -486,87 +617,121 @@ def update(cfg: Config, zim: Zim, *, keep_previous: bool = False,
     archive does not pass the probe, the old one is put back and served.
     """
     say = notify or note
-    if not kiwix.podman_available():
-        raise UpdateError("this kiwix-serve is not run by InfoForge (no podman), so an "
-                          "archive cannot be switched here; download it where it runs")
+    if not kiwix.managed(cfg) or not kiwix.podman_available():
+        raise UpdateError("this kiwix-serve is not run by InfoForge, so an archive cannot be "
+                          "switched here; download it where it runs")
+    try:
+        with _lock(cfg, "update"):
+            return _update(cfg, zim, keep_previous, say)
+    except OSError as exc:
+        raise UpdateError(f"{exc.strerror}: {exc.filename or cfg.zim_dir}") from None
+
+
+def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], None]) -> dict:
+    with _lock(cfg, "switch", wait=60):
+        undone = _finish_interrupted(cfg)
+        if _restore_previous(cfg.zim_dir / zim.file):
+            undone = f"{zim.file} is back in place"
+    if undone:
+        say(undone)
+        if cfg.path:
+            from .config import load
+            cfg = load(cfg.path)
+            zim = next((z for z in cfg.zims if family_of(z.books_name)
+                        == family_of(zim.books_name)), zim)
+        if not kiwix.is_up(cfg):
+            kiwix.recreate(cfg)
+            _wait_up(cfg, None)
     current = cfg.zim_dir / zim.file
-    with _update_lock(cfg.zim_dir):
-        if _restore_previous(current):
-            say(f"an earlier update was cut off; {zim.file} is back in place")
-        state = check_update(cfg, zim)
-        release = state.pop("_release", None)
-        if state["error"]:
-            raise UpdateError(state["error"])
-        if release is None:
-            raise UpdateError(f"the Kiwix catalogue lists no {state['family']!r}")
-        if state["newer_available"] is None:
-            raise UpdateError(f"cannot tell how old {zim.file} is: start kiwix-serve first "
-                              "(`infoforge serve start`)")
-        if not state["newer_available"]:
-            return {**state, "action": "none"}
+    state = check_update(cfg, zim)
+    release = state.pop("_release", None)
+    if state["error"]:
+        raise UpdateError(state["error"])
+    if release is None:
+        return {**state, "action": "not_listed"}
+    if state["newer_available"] is None:
+        raise UpdateError(f"cannot tell how old {zim.file} is: start kiwix-serve first "
+                          "(`infoforge serve start`)")
+    if not state["newer_available"]:
+        return {**state, "action": "none"}
 
-        rejected = cfg.zim_dir / f"{release.file}.rejected"
-        if rejected.exists():
-            raise UpdateError(f"{release.file} was tried before and did not answer; delete "
-                              f"{rejected} to try it again")
-        new_name = release.file if _DATED_NAME.search(zim.books_name) else zim.file
-        old_config = new_config = None
-        if new_name != zim.file:
-            new_config = _config_with_file(cfg, zim.file, new_name)
-            old_config = cfg.path.read_text(encoding="utf-8")
-        part = cfg.zim_dir / f"{release.file}.part"
-        have = part.stat().st_size if part.exists() else 0
-        free = shutil.disk_usage(cfg.zim_dir).free
-        need = max(0, release.size - have) + SPARE_BYTES
-        if free < need:
-            raise UpdateError(f"not enough disk space: {need / 1e9:.0f} GB needed (the old "
-                              f"archive stays until the new one works), {free / 1e9:.0f} GB "
-                              "free")
+    rejected = cfg.zim_dir / f"{release.file}.rejected"
+    if rejected.exists():
+        raise UpdateError(f"{release.file} was tried before and did not answer; delete "
+                          f"{rejected} to try it again")
+    new_name = release.file if _DATED_NAME.search(zim.books_name) else zim.file
+    if new_name != zim.file:
+        _renamed_config(cfg, zim.file, new_name)   # say so now, not after the download
+    part = cfg.zim_dir / f"{release.file}.part"
+    for old_part in cfg.zim_dir.glob(f"{state['family']}_*.zim.part"):
+        if old_part != part and family_of(old_part.name.removesuffix(".zim.part")) \
+                == state["family"]:
+            old_part.unlink()    # half of a dump that is no longer the newest
+    have = part.stat().st_size if part.exists() else 0
+    free = shutil.disk_usage(cfg.zim_dir).free
+    need = max(0, release.size - have) + SPARE_BYTES
+    if free < need:
+        raise UpdateError(f"not enough disk space: {need / 1e9:.0f} GB needed (the old "
+                          f"archive stays until the new one works), {free / 1e9:.0f} GB free")
 
-        expected = published_sha256(release)
-        say(f"downloading {release.file} ({release.size / 1e9:.1f} GB)")
-        download(release, part, say)
-        say("checking the download")
-        if _sha256(part) != expected:
-            part.unlink()
-            raise UpdateError(f"{release.file} does not match its published checksum; the "
-                              "download was deleted and the current archive kept")
-        fault = check_file(part)
-        if fault:
-            part.unlink()
-            raise UpdateError(f"{release.file} {fault}; the current archive was kept")
+    expected = published_sha256(release)
+    say(f"downloading {release.file} ({release.size / 1e9:.1f} GB)")
+    download(release, part, say)
+    say("checking the download")
+    if _sha256(part) != expected:
+        part.unlink()
+        raise UpdateError(f"{release.file} does not match its published checksum; the "
+                          "download was deleted and the current archive kept")
+    fault = check_file(part)
+    if fault:
+        part.unlink()
+        raise UpdateError(f"{release.file} {fault}; the current archive was kept")
 
-        old_book = next((b for b in kiwix.books(cfg) or [] if b.name == zim.books_name), None)
-        previous = previous_path(current)
-        target = cfg.zim_dir / new_name
-        new_cfg = replace(cfg, zims=tuple(replace(z, file=new_name) if z.file == zim.file
-                                          else z for z in cfg.zims))
-        say("switching to the new archive")
-        moved_old = False
+    old_book = next((b for b in kiwix.books(cfg) or [] if b.name == zim.books_name), None)
+    journal = {"old": zim.file, "new": new_name, "release": release.file}
+    new_cfg = replace(cfg, zims=tuple(replace(z, file=new_name) if z.file == zim.file
+                                      else z for z in cfg.zims))
+    previous = previous_path(current)
+    say("switching to the new archive")
+    with _lock(cfg, "switch", wait=60):
+        previous.unlink(missing_ok=True)   # kept from an earlier update
+        _write_journal(cfg, journal)
         try:
             if current.exists():
                 os.replace(current, previous)
-                moved_old = True
-            os.replace(part, target)
-            if new_config is not None:
-                _replace_text(cfg.path, new_config)
+            os.replace(part, cfg.zim_dir / new_name)
+            _sync_dir(cfg.zim_dir)
+            if new_name != zim.file:
+                _replace_text(cfg.path, _renamed_config(cfg, zim.file, new_name))
             kiwix.recreate(new_cfg)
-            problem = _verify_served(new_cfg, replace(zim, file=new_name), old_book)
+            problem = _verify_served(new_cfg, replace(zim, file=new_name), old_book, release)
         except (InfoForgeError, OSError) as exc:
             problem = str(exc).splitlines()[0]
         except BaseException:
-            _roll_back(cfg, target, rejected, previous, current, moved_old, old_config)
+            _undo_switch(cfg, journal, f"{release.file}.part")
             raise
         if problem:
-            _roll_back(cfg, target, rejected, previous, current, moved_old, old_config)
+            _undo_switch(cfg, journal, rejected.name)
             event("zim_update", ok=False, file=release.file)
             raise UpdateError(f"the new archive was not accepted ({problem}); the previous "
                               f"one is being served again. The new file is {rejected.name}")
-        if moved_old and not keep_previous:
+        # Accepted. Without the journal nothing would undo this any more.
+        _journal_path(cfg).unlink(missing_ok=True)
+        kept = previous.exists() and keep_previous
+        if not kept:
             previous.unlink(missing_ok=True)
-        event("zim_update", ok=True, file=release.file)
-        return {**state, "action": "updated", "file": new_name,
-                "previous": str(previous) if moved_old and keep_previous else None}
+        _sync_dir(cfg.zim_dir)
+    event("zim_update", ok=True, file=release.file)
+    return {**state, "action": "updated", "file": new_name,
+            "previous": str(previous) if kept else None}
+
+
+def _write_journal(cfg: Config, journal: dict) -> None:
+    with open(_journal_path(cfg), "w", encoding="utf-8") as fh:
+        json.dump(journal, fh)
+        fh.flush()
+        os.fsync(fh.fileno())
+    _sync_dir(cfg.zim_dir)
 
 
 def _replace_text(path: Path, text: str) -> None:
@@ -574,25 +739,16 @@ def _replace_text(path: Path, text: str) -> None:
     _atomic_write(path, text)
 
 
-def _roll_back(cfg: Config, target: Path, rejected: Path, previous: Path, current: Path,
-               moved_old: bool, old_config: str | None) -> None:
-    if moved_old and previous.exists():
-        if target.exists():
-            os.replace(target, rejected)
-        os.replace(previous, current)
-    if old_config is not None:
-        _replace_text(cfg.path, old_config)
-    kiwix.recreate(cfg)
-    _wait_up(cfg, None)
-
-
-def _verify_served(cfg: Config, zim: Zim, old: kiwix.Book | None) -> str:
+def _verify_served(cfg: Config, zim: Zim, old: kiwix.Book | None,
+                   release: Release) -> str:
     """"" when the new archive is served, about as large as the old one, and answers."""
     if not _wait_up(cfg, None):
         return "kiwix-serve did not come back"
     book = next((b for b in kiwix.books(cfg) or [] if b.name == zim.books_name), None)
     if book is None:
         return "kiwix-serve does not serve it"
+    if old and old.date and book.date and book.date <= old.date:
+        return f"kiwix-serve still answers with the archive of {book.date}"
     if old and old.articles and book.articles < old.articles * MIN_ARTICLE_SHARE:
         return f"it holds {book.articles:,} articles, the previous one {old.articles:,}"
     if book.fulltext is False:

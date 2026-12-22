@@ -65,6 +65,27 @@ def test_part_of_the_search_failing_keeps_what_was_found(library, capsys):
     assert "may be missing" in capsys.readouterr().err
 
 
+def test_not_in_sources_is_not_trusted_when_part_of_the_search_failed(library, monkeypatch):
+    """Titles still open while the full-text search is broken."""
+    from infoforge import answer
+    cfg, server = library
+    server.add("Telephone", "The telephone is a device.")
+    server.broken_search = True
+
+    def reply(verdict):
+        monkeypatch.setattr(answer, "ask_llm", lambda cfg, prompt, session=None: (
+            verdict, cfg.primary, []))
+        return api.ask("Who invented the telephone?", cfg=cfg, ensure=False)
+    out = reply("NOT_IN_SOURCES: Telephone does not say.")
+    assert (out["exit_code"], out["error"]["code"]) == (2, "search_failed") and out["sources"]
+    out = reply("ANSWERED: According to Telephone, somebody.")
+    assert out["ok"] and "HTTP 500" in out["search_errors"][0]
+    assert "HTTP 500" in api.search("telephone", cfg=cfg)["search_errors"][0]
+    server.broken_search = False
+    assert "search_errors" not in api.search("telephone", cfg=cfg)
+    assert reply("NOT_IN_SOURCES: Telephone does not say.")["exit_code"] == 6
+
+
 # ----------------------------------------------------------- the right article
 
 def titles(cfg, question, **kw):

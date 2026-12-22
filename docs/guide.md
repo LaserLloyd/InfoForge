@@ -279,8 +279,8 @@ infoforge keys test           # does the server accept it?
 infoforge keys remove llm
 ```
 
-`keys set` writes `api_key` in the config file (mode 600) and touches nothing else
-in it. Two other places work too, and then the key is changed there:
+`keys set` rewrites the `api_key` line of the config file (mode 600) and no other
+line. Two other places work too, and then the key is changed there:
 `INFOFORGE_API_KEY` in the environment, or a file that something else manages:
 
 ```yaml

@@ -204,7 +204,10 @@ def search(question: str, *, max_articles: int | None = None, text: bool = False
             # its own model instead of `ask`.
             row["text"] = s.text
         rows.append(row)
-    return {"query": question, "sources": rows}
+    out = {"query": question, "sources": rows}
+    if getattr(sources, "errors", None):
+        out["search_errors"] = sources.errors
+    return out
 
 
 # ----------------------------------------------------------------------- ask
@@ -262,8 +265,9 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
         ensure_kiwix(cfg, session=session, notify=notify)
     else:
         require_kiwix(cfg, session=session)
-    sources.extend(retrieve.retrieve(cfg, question, max_articles=max_articles,
-                                     session=session))
+    found = retrieve.retrieve(cfg, question, max_articles=max_articles, session=session)
+    sources.extend(found)
+    failed = {"search_errors": found.errors} if getattr(found, "errors", None) else {}
     if not sources:
         raise NoGroundingError(
             f"no sources found for {question!r}\n"
@@ -284,6 +288,13 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
     # Order matters: a NOT_IN_SOURCES reply usually names a title ("Eiffel
     # Tower does not mention..."), so it passes the citation check — the
     # verdict must be decided first, under strict or not.
+    if result.not_in_sources and failed:
+        # Part of the library was never searched, so its silence proves nothing.
+        raise kiwix.SearchFailedError(
+            "the articles that could be found do not answer this, but part of the search "
+            "failed: " + "; ".join(failed["search_errors"])
+            + "\n  This says nothing about whether the library covers the topic. "
+              "Run `infoforge doctor`.")
     if result.not_in_sources:
         code = EXIT_NOT_IN_SOURCES
     elif result.uncited and strict:
@@ -312,6 +323,7 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
         cited=result.cited,
         uncited=result.uncited,
         unsupported_numbers=result.unsupported_numbers,
+        **failed,
     )
 
 
@@ -403,13 +415,18 @@ def zim_update(file: str | None = None, *, keep_previous: bool = False,
     if not names:
         raise InfoForgeError(f"no enabled archive is called {file!r}" if file
                              else "no archive is enabled", code="usage_error")
-    results = []
+    results, failures = [], []
     for name in names:
         # Read the config again each time: an update may have renamed an entry.
-        cfg = config_mod.load(cfg.path) if cfg.path and results else cfg
+        cfg = config_mod.load(cfg.path) if cfg.path and (results or failures) else cfg
         zim = next(z for z in cfg.zims if z.file == name)
-        results.append(corpus_mod.update(cfg, zim, keep_previous=keep_previous,
-                                         notify=notify))
+        try:
+            results.append(corpus_mod.update(cfg, zim, keep_previous=keep_previous,
+                                             notify=notify))
+        except corpus_mod.UpdateError as exc:   # the other archives still get their turn
+            failures.append(f"{name}: {exc}")
+    if failures:
+        raise corpus_mod.UpdateError("\n".join(failures))
     return {"updated": results}
 
 

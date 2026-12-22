@@ -111,7 +111,9 @@ def find(cfg: Config, name: str) -> tuple[int, Endpoint]:
         if slot_name(i) == name:
             return i, endpoint
     known = ", ".join(slot_name(i) for i in range(len(cfg.endpoints)))
-    raise ConfigError(f"there is no key called {name!r} (known: {known})", code="usage_error")
+    # Not repeating the name: somebody may have typed the key itself there.
+    raise ConfigError(f"there is no key called that (known: {known}); the key itself is asked "
+                      "for afterwards, never typed on the command line", code="usage_error")
 
 
 def test(cfg: Config, name: str, session: requests.Session | None = None) -> dict:

@@ -31,15 +31,18 @@ from importlib import resources
 from pathlib import Path
 
 import requests
+from urllib3.exceptions import HTTPError
 
 from . import __version__, api, corpus, keys, kiwix
 from .config import Config, redact_url
+from .config import load as load_config
 from .errors import InfoForgeError, error_info
 from .logging_ import event
 
 MAX_BODY = 8192
 MAX_QUESTION = 500
 MAX_ASKS = 2            # answers being written at once
+MAX_LOOKUPS = 6         # searches, checks and articles being fetched at once
 MAX_HOLD_S = 45         # a reader does not wait five minutes for a busy model
 MAX_ARTICLE = 40_000_000
 
@@ -97,9 +100,39 @@ class Library:
     """What the handlers share: the config and the limits."""
 
     def __init__(self, cfg: Config) -> None:
-        self.cfg = cfg
+        self._cfg = cfg
+        self._stamp = self._read_stamp()
         self.hosts = allowed_hosts(cfg)
         self.asks = threading.BoundedSemaphore(MAX_ASKS)
+        self.lookups = threading.BoundedSemaphore(MAX_LOOKUPS)
+
+    def _read_stamp(self) -> tuple:
+        """What tells that the config or the managed key file has changed."""
+        files = [self._cfg.path, Path(self._cfg.api_key_file.split("#")[0]).expanduser()
+                 if self._cfg.api_key_file else None]
+        out = []
+        for path in files:
+            try:
+                out.append(path.stat().st_mtime_ns if path else None)
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    @property
+    def cfg(self) -> Config:
+        """The config as it is now: an update may have renamed the archive, or a
+        key may have been replaced, since the page was started.  A file that
+        cannot be read at the moment keeps the last good one in use.  The address
+        and the allowed hosts stay what they were at the start."""
+        stamp = self._read_stamp()
+        if self._cfg.path and stamp != self._stamp:
+            try:
+                fresh = load_config(self._cfg.path)
+            except InfoForgeError:
+                return self._cfg
+            self._cfg = replace(fresh, web_bind=self._cfg.web_bind)
+            self._stamp = stamp
+        return self._cfg
 
     def _sources(self, rows: list[dict]) -> list[dict]:
         return [{**row, "read": reader_path(self.cfg, row["url"])} for row in rows]
@@ -200,10 +233,31 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self) -> None:
         self.do_GET()
 
+    def _same_site(self) -> bool:
+        if self.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none"):
+            return True
+        self._refuse(403, "requests from other sites are refused")
+        return False
+
+    def _limited(self, work) -> None:
+        """Run ``work`` in one of a few places; a flood waits briefly, then is told."""
+        if not self.library.lookups.acquire(timeout=10):
+            return self._refuse(503, "too many requests at once; try again in a moment")
+        try:
+            work()
+        finally:
+            self.library.lookups.release()
+
     def do_GET(self) -> None:
+        if self.headers.get("Content-Length", "0") != "0" or \
+                self.headers.get("Transfer-Encoding"):
+            # Unread, a body would be taken for the next request on this connection.
+            return self._refuse(400, "a GET request has no body")
         if not self._host_ok():
             return
         url = urllib.parse.urlsplit(self.path)
+        if url.path.startswith("/api/") and not self._same_site():
+            return
         if url.path in _STATIC:
             name, ctype = _STATIC[url.path]
             body = resources.files("infoforge").joinpath("webpage", name).read_bytes()
@@ -213,11 +267,11 @@ class Handler(BaseHTTPRequestHandler):
             if not question or len(question) > MAX_QUESTION:
                 self._refuse(400, f"a question of 1 to {MAX_QUESTION} characters is needed")
             else:
-                self._json(200, self.library.search(question))
+                self._limited(lambda: self._json(200, self.library.search(question)))
         elif url.path == "/api/status":
             self._json(200, self.library.status())
         elif url.path.startswith("/read/"):
-            self._article(url)
+            self._limited(lambda: self._article(url))
         else:
             self._refuse(404, "there is no such page")
 
@@ -228,8 +282,10 @@ class Handler(BaseHTTPRequestHandler):
         if origin and urllib.parse.urlsplit(origin).netloc.lower() != \
                 self.headers.get("Host", "").strip().lower():
             return self._refuse(403, "requests from other sites are refused")
-        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
-            return self._refuse(403, "requests from other sites are refused")
+        if not self._same_site():
+            return None
+        if self.headers.get("Transfer-Encoding"):
+            return self._refuse(411, "send the length of the request")
         if self.headers.get_content_type() != "application/json":
             return self._refuse(415, "send JSON")
         length = self.headers.get("Content-Length", "")
@@ -250,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
                                          "is needed")
             return self._json(*self.library.ask(question.strip()))
         if self.path == "/api/check":
-            return self._json(200, self.library.check())
+            return self._limited(lambda: self._json(200, self.library.check()))
         return self._refuse(404, "there is no such page")
 
     # ------------------------------------------------------------- articles
@@ -276,7 +332,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._refuse(404, "there is no such article")
                 body = resp.raw.read(MAX_ARTICLE + 1, decode_content=True)
                 ctype = resp.headers.get("Content-Type", "").strip()
-        except (requests.exceptions.RequestException, OSError):
+        except (requests.exceptions.RequestException, HTTPError, OSError):
             return self._refuse(502, "the library is not answering")
         if len(body) > MAX_ARTICLE:
             return self._refuse(502, "the file is too large to show here")

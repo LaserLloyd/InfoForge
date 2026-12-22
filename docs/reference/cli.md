@@ -16,7 +16,7 @@ For `ask` and `search`, only the command's own flags (listed below) are flags; e
 
 ## Exit codes
 
-See [errors.md](errors.md) for the full table; in short: 0 ok, 1 doctor found a failing check, 2 config/usage/infrastructure, 3 no sources, 4 `--strict` uncited, 5 LLM unreachable, 6 not in the sources.
+See [errors.md](errors.md) for the full table; in short: 0 ok, 1 doctor found a failing check, 2 config/usage/infrastructure, 3 no sources, 4 refused because it cites nothing, 5 LLM unreachable, 6 not in the sources.
 
 ## `infoforge ask`
 

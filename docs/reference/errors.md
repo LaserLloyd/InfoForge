@@ -15,7 +15,7 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 | 0 | `answered` | Answered, grounded in retrieved sources. |
 | 2 | `config` | Config, usage or infrastructure error (see the codes below). |
 | 3 | `no_sources` | Nothing relevant found; no answer was invented. |
-| 4 | `uncited` | `--strict`: the answer cited none of its sources. |
+| 4 | `uncited` | The answer cited none of its sources, so it is refused (`--allow-uncited` accepts it). |
 | 5 | `llm_unreachable` | Every LLM endpoint was unreachable (sources are still printed). |
 | 6 | `not_in_sources` | Articles were found but do not contain the answer. |
 | 1 | `error` | `infoforge doctor` found a failing check, or an unexpected crash. |

@@ -271,6 +271,15 @@ def read_key_file(spec: str) -> str:
     return found
 
 
+def clean_key(value: str, name: str) -> str:
+    """A key as it can stand in a header, or an error that does not repeat it."""
+    key = value.strip()
+    if key and (not key.isascii() or not key.isprintable() or " " in key):
+        raise ConfigError(f"{name}: the key holds spaces, line breaks or other characters a "
+                          "key cannot have; set it again with `infoforge keys set llm`")
+    return key
+
+
 def _parse_fallbacks(raw, where: str, default_key: str) -> tuple[Endpoint, ...]:
     if raw is None:
         return ()
@@ -295,7 +304,8 @@ def _parse_fallbacks(raw, where: str, default_key: str) -> tuple[Endpoint, ...]:
         key = default_key if api_key is None else str(api_key)
         if not key and str(entry.get("api_key_file") or "").strip():
             key = read_key_file(str(entry["api_key_file"]).strip())
-        out.append(Endpoint(model_id=model_id, base_url=base_url, api_key=key))
+        out.append(Endpoint(model_id=model_id, base_url=base_url,
+                            api_key=clean_key(key, f"fallbacks[{i}].api_key")))
     return tuple(out)
 
 
@@ -322,7 +332,11 @@ def _read_file(path: Path) -> dict | None:
     try:
         loaded = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ConfigError(f"cannot parse {path} as YAML: {exc}",
+        # Not str(exc): it quotes the offending line, which may be the key's.
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 1})" if mark else ""
+        raise ConfigError(f"cannot parse {path} as YAML{where}: "
+                          f"{getattr(exc, 'problem', None) or 'invalid syntax'}",
                           code="config_unreadable") from None
     if loaded is None:
         raise ConfigError(f"{path} is empty — it must set at least model_id and base_url")
@@ -405,6 +419,7 @@ def load(explicit: str | os.PathLike[str] | None = None,
     if not api_key and api_key_file:
         api_key = read_key_file(api_key_file)
         sources["api_key"] = "key_file"
+    api_key = clean_key(api_key, "api_key")
     kiwix_bind = scalar("kiwix_bind") or "127.0.0.1"
     kiwix_port = scalar("kiwix_port")
     kiwix_url = scalar("kiwix_url")

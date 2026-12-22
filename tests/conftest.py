@@ -12,11 +12,17 @@ from __future__ import annotations
 import os
 import socket
 import subprocess
+import tempfile
 
 import pytest
 
 from infoforge import kiwix
 from infoforge.config import Config, Endpoint, Zim
+
+# Underneath the per-test value in isolated_env: a test that calls
+# monkeypatch.undo() must fall back to a scratch folder, not to the real log.
+os.environ["INFOFORGE_LOG"] = os.path.join(tempfile.mkdtemp(prefix="infoforge-tests-"),
+                                           "log.jsonl")
 
 #: External programs InfoForge shells out to; a test must never really run them.
 FORBIDDEN_PROGRAMS = {"podman", "pandoc", "zimwriterfs", "markdown", "kiwix-serve"}

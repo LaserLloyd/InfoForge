@@ -219,13 +219,9 @@ def test_too_little_space_is_said_before_the_download(upstream, monkeypatch):
 
 def test_a_dated_archive_is_renamed_in_the_config(upstream, tmp_path):
     cfg, server = upstream
-    old = "wikipedia_en_all_nopic_2026-06.zim"
-    (cfg.zim_dir / FILE).rename(cfg.zim_dir / old)
-    server.books = {old[:-4]: server.books["wikipedia_en_all_nopic"]}
-    path = tmp_path / "c.yaml"
-    path.write_text(f"# was {old}\nmodel_id: m\nbase_url: http://h/v1\n"
-                    f"kiwix_url: {cfg.kiwix_url}\nzim_dir: {cfg.zim_dir}\nzims:\n"
-                    f"  - file: \"{old}\"   # the big one\n    name: W\n")
+    cfg, old = dated_config(cfg, server, tmp_path,
+                            '  # was {0}\n  - file: "{0}"   # the big one\n')
+    path = cfg.path
     assert update(load(path))["file"] == NEW
     text = path.read_text()
     assert f"file: \"{NEW}\"   # the big one" in text and f"# was {old}" in text
@@ -264,12 +260,166 @@ def test_recreate_keeps_the_old_container_when_the_image_cannot_be_pulled(cfg, m
     assert "rm" not in calls
 
 
-def test_health_fix_keeps_its_hands_off_a_running_update(upstream):
+def test_health_fix_keeps_its_hands_off_a_running_update(upstream, monkeypatch):
     cfg, _ = upstream
     (cfg.zim_dir / FILE).rename(cfg.zim_dir / f"{FILE}.previous")
-    with corpus._update_lock(cfg.zim_dir):
+    monkeypatch.setattr(corpus, "SWITCH_WAIT_S", 0.1)
+    with corpus._lock(cfg, "switch"):
         report = api.health(cfg=cfg, fix=True)
-        assert report["ok"] and "an update is running" in report["warnings"][0]
+        # Not repaired, and not called healthy either.
+        assert not report["ok"] and "update is already running" in report["problems"][-1]
         assert not (cfg.zim_dir / FILE).exists()
-        with pytest.raises(UpdateError, match="already running"):
-            update(cfg)
+    with corpus._lock(cfg, "update"), pytest.raises(UpdateError, match="already running"):
+        update(cfg)
+
+
+def test_a_dead_library_is_still_repaired_during_a_long_download(upstream, monkeypatch):
+    cfg, server = upstream
+    server.books = {}
+    with corpus._lock(cfg, "update"):
+        assert not api.health(cfg=cfg)["ok"]
+        report = api.health(cfg=cfg, fix=True)
+    assert report["ok"] and report["fixed"] == ["recreated the kiwix container"]
+
+
+def test_a_restart_that_does_not_help_is_not_repeated_all_day(upstream, monkeypatch):
+    cfg, server = upstream
+    calls = []
+    monkeypatch.setattr(kiwix, "recreate", lambda c: calls.append(1))
+    server.books = {}
+    for _ in range(3):
+        assert not api.health(cfg=cfg, fix=True)["ok"]
+    assert len(calls) == 1
+
+
+def test_a_missing_second_archive_does_not_restart_the_first(upstream, monkeypatch):
+    cfg, _ = upstream
+    monkeypatch.setattr(kiwix, "recreate", lambda c: pytest.fail("restarted a working library"))
+    both = replace(cfg, zims=(*cfg.zims, Zim(file="not_here_yet.zim")))
+    report = api.health(cfg=both, fix=True)
+    assert not report["ok"] and all("not_here_yet" in p for p in report["problems"])
+
+
+# ---------------------------------------------------------- cut off mid-switch
+
+class PowerCut(BaseException):
+    """Nothing in the program runs after this."""
+
+
+@pytest.mark.parametrize("stage", ["after the journal", "between the moves", "after the moves",
+                                   "while checking"])
+@pytest.mark.parametrize("dated", [False, True])
+def test_a_switch_cut_off_anywhere_is_undone(upstream, monkeypatch, tmp_path, stage, dated):
+    cfg, server = upstream
+    name = FILE
+    if dated:
+        cfg, name = dated_config(cfg, server, tmp_path)
+    real_replace, real_recreate = corpus.os.replace, kiwix.recreate
+    moves = []
+
+    def move(src, dst):
+        if ".zim" not in str(src) or "state" in str(src):
+            return real_replace(src, dst)
+        if stage == "after the journal" or (stage == "between the moves" and moves):
+            raise PowerCut
+        moves.append(src)
+        return real_replace(src, dst)
+
+    def recreate(c):
+        if stage == "after the moves":
+            raise PowerCut
+        return real_recreate(c)
+
+    def check(*a):
+        raise PowerCut
+    # A context, not undo(): undo() would also drop conftest's scratch log path.
+    with monkeypatch.context() as cut:
+        cut.setattr(corpus, "_undo_switch", lambda *a: None)   # the process is gone
+        cut.setattr(corpus.os, "replace", move)
+        cut.setattr(kiwix, "recreate", recreate)
+        if stage == "while checking":
+            cut.setattr(corpus, "_verify_served", check)
+        with pytest.raises(PowerCut):
+            corpus._update(cfg, cfg.zims[0], False, lambda t: None)
+    server.books = {}                           # the machine starts again
+    now = load(cfg.path) if dated else cfg
+    report = api.health(cfg=now, fix=True)
+    assert report["ok"], report
+    assert (cfg.zim_dir / name).read_bytes() == OLD_BYTES
+    assert not (cfg.zim_dir / ".infoforge-switch.json").exists()
+    if dated:
+        assert load(cfg.path).zims[0].file == name
+        assert "changed meanwhile" in cfg.path.read_text()
+
+
+# ------------------------------------------------------- the config on the way
+
+def dated_config(cfg, server, tmp_path, entry='  - file: "{0}"\n    name: W\n'):
+    old = "wikipedia_en_all_nopic_2026-06.zim"
+    (cfg.zim_dir / FILE).rename(cfg.zim_dir / old)
+    server.books = {old[:-4]: server.books["wikipedia_en_all_nopic"]}
+    path = tmp_path / "c.yaml"
+    path.write_text(f"# changed meanwhile\nmodel_id: m\nbase_url: http://h/v1\n"
+                    f"zim_dir: {cfg.zim_dir}\nkiwix_port: {server.url.rsplit(':', 1)[1]}\n"
+                    f"zims:\n" + entry.format(old))
+    return load(path), old
+
+
+def test_what_was_edited_during_the_download_survives(upstream, tmp_path, monkeypatch):
+    cfg, server = upstream
+    cfg, _ = dated_config(cfg, server, tmp_path)
+    real = corpus.download
+
+    def slow(release, part, notify):
+        cfg.path.write_text(cfg.path.read_text() + "max_articles: 9\n")
+        real(release, part, notify)
+    monkeypatch.setattr(corpus, "download", slow)
+    assert update(cfg)["file"] == NEW
+    now = load(cfg.path)
+    assert now.max_articles == 9 and now.zims[0].file == NEW
+
+
+def test_only_the_file_of_the_entry_is_renamed(upstream, tmp_path):
+    cfg, server = upstream
+    cfg, old = dated_config(cfg, server, tmp_path, "  - {{name: {0}, file: {0}}}\n")
+    assert update(cfg)["file"] == NEW
+    zim = load(cfg.path).zims[0]
+    assert (zim.name, zim.file) == (old, NEW)
+
+
+def test_an_archive_the_catalogue_lacks_does_not_stop_the_others(upstream):
+    cfg, _ = upstream
+    (cfg.zim_dir / "my_notes.zim").write_bytes(OLD_BYTES)
+    both = replace(cfg, zims=(Zim(file="my_notes.zim"), *cfg.zims))
+    rows = api.zim_update(cfg=both, notify=lambda t: None)["updated"]
+    assert [r["action"] for r in rows] == ["not_listed", "updated"]
+
+
+def test_somebody_elses_kiwix_is_left_alone(upstream):
+    cfg, _ = upstream
+    theirs = replace(cfg, kiwix_url="http://127.0.0.1:19999", sources={"kiwix_url": "file"})
+    with pytest.raises(UpdateError, match="not run by InfoForge"):
+        update(theirs)
+
+
+def test_a_server_that_still_shows_the_old_archive_is_no_proof(upstream, monkeypatch):
+    cfg, server = upstream
+    real, seen = kiwix.recreate, []
+
+    def stuck(c):
+        seen.append(1)
+        return real(c) if len(seen) > 1 else None
+    monkeypatch.setattr(kiwix, "recreate", stuck)
+    with pytest.raises(UpdateError, match="still answers with the archive"):
+        update(cfg)
+    assert (cfg.zim_dir / FILE).read_bytes() == OLD_BYTES
+
+
+def test_half_of_an_outdated_dump_is_cleared_away(upstream):
+    cfg, _ = upstream
+    stale = cfg.zim_dir / "wikipedia_en_all_nopic_2026-08.zim.part"
+    other = cfg.zim_dir / "wikipedia_en_all_maxi_2026-08.zim.part"
+    stale.write_bytes(b"x")
+    other.write_bytes(b"x")
+    update(cfg)
+    assert not stale.exists() and other.exists()
