@@ -45,6 +45,14 @@ def test_one_word_titles(title, answer, cited):
     assert bool(cited_titles(answer, [src(title)])) is cited
 
 
+def test_a_name_cites_one_article_not_its_namesakes():
+    sources = [src(t) for t in ("Eiffel Tower", "Eiffel Tower (Paris, Texas)", "Eiffel (film)")]
+    assert cited_titles("Completed in 1889, according to Eiffel Tower.", sources) == ["Eiffel Tower"]
+    assert cited_titles("According to Eiffel, it is a film.", sources) == ["Eiffel (film)"]
+    assert cited_titles("See Eiffel Tower (Paris, Texas).", sources) == [
+        "Eiffel Tower (Paris, Texas)"]
+
+
 def test_several_numbers_and_a_title_with_a_qualifier():
     sources = [src("Mercury (planet)"), src("Venus"), src("Mars")]
     assert cited_titles("Both do [1, 3].", sources) == ["Mercury (planet)", "Mars"]

@@ -97,7 +97,7 @@ function showAnswer(data) {
   } else if (['key_missing', 'key_rejected'].includes(data.error?.code)) {
     showBox('fault', 'No written answer', text(data.error.code === 'key_missing'
       ? 'The answering model needs a key and none is set.' : 'The answering model refused the key.'),
-      note(`${data.error.fix} ${NO_MODEL}`));
+      note(`${data.error.fix.replaceAll("`", "")} ${NO_MODEL}`));
     say('No written answer.');
   } else if (['llm_unreachable', 'llm_rejected'].includes(data.error?.code)) {
     showBox('none', 'No written answer', text('The answering model is not available right now.'), note(NO_MODEL));

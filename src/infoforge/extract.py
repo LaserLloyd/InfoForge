@@ -102,7 +102,7 @@ class _ArticleReader(HTMLParser):
         if tag == "h2" and self._seen > 1000 \
                 and (named.get("id") or "").lower() in _BACK_MATTER:
             self._ended = True
-        if not self._hide and (tag in ("h1", "table", "figcaption")
+        if not self._hide and (tag in ("h1", "h2", "h3", "h4", "h5", "h6", "table", "figcaption")
                                or (tag in ("div", "span", "figure")
                                    and classes & _NOT_PROSE_CLASSES)):
             self._hide = [tag, 1]

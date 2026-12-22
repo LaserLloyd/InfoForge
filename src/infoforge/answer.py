@@ -438,15 +438,23 @@ def cited_titles(answer_text: str, sources: list[Source]) -> list[str]:
     capitalised as the title is, or every answer containing the word "work"
     would cite an article called "Work".
     """
-    haystack = f" {_normalize(answer_text)} "
     numbers = {int(n) for match in _SOURCE_NUMBER.finditer(answer_text)
                for n in re.findall(r"\d+", match.group(0))}
-    out = []
-    for i, src in enumerate(sources, 1):
-        forms = {src.title, re.sub(r"\s*\([^)]*\)\s*$", "", src.title)} - {""}
-        if i in numbers or any(_names(form, answer_text, haystack) for form in forms):
-            out.append(src.title)
-    return out
+    named = {i for i in numbers if 1 <= i <= len(sources)}
+    # Longest full title first, and what it matched is used up: "Eiffel Tower"
+    # names that article, not also "Eiffel (film)" or "Eiffel Tower (Paris, Texas)".
+    # A title without its bracketed qualifier counts only for what is left.
+    full = [(src.title, i) for i, src in enumerate(sources, 1)]
+    bare = [(re.sub(r"\s*\([^)]*\)\s*$", "", src.title), i)
+            for i, src in enumerate(sources, 1) if src.title.rstrip().endswith(")")]
+    rest = answer_text
+    for group in (full, bare):
+        for form, i in sorted((f for f in group if f[0]), key=lambda f: -len(f[0])):
+            pattern = _title_pattern(form)
+            if pattern.search(rest):
+                named.add(i)
+                rest = pattern.sub(" \n ", rest)
+    return [src.title for i, src in enumerate(sources, 1) if i in named]
 
 
 #: What stands before a title that is an ordinary word or a number.
@@ -454,23 +462,25 @@ _CUE = r"(?:according to|per|see|source:?|article|titled|as|by)\s+(?:the\s+)?(?:
 _OPEN, _CLOSE = "[\"'\u201c\u2018\u00ab\u300c\u300e*_`]+", "[\"'\u201d\u2019\u00bb\u300d\u300f*_`]"
 
 
-def _names(form: str, answer_text: str, haystack: str) -> bool:
-    """Does the answer name the article ``form``?
+def _title_pattern(form: str) -> re.Pattern[str]:
+    """What counts as naming the article ``form`` in an answer.
 
-    Several words count wherever they stand together.  One word must be spelled
-    as the title is; and when that spelling is an ordinary word or a number
-    ("install", "1969"), it must be introduced ("according to 1969") or quoted,
-    or "in 1969" would cite an article about the year.
+    Several words count wherever they stand together, whatever the punctuation
+    between them.  One word must be spelled as the title is; and when that
+    spelling is an ordinary word or a number ("install", "1969"), it must be
+    introduced ("according to 1969") or quoted, or "in 1969" would cite an
+    article about the year.
     """
-    if " " in _normalize(form):
-        return f" {_normalize(form)} " in haystack
+    words = _normalize(form).split()
+    if len(words) > 1:
+        return re.compile(r"(?<![^\W_])" + r"[^a-z0-9]+".join(map(re.escape, words))
+                          + r"(?![^\W_])", re.I)
     word = re.escape(form)
     left = r"(?<![^\W_])" if form[0].isascii() and form[0].isalnum() else ""
     right = r"(?![^\W_])" if form[-1].isascii() and form[-1].isalnum() else ""
     if form.isascii() and form == form.lower() and form.isalnum():
-        return bool(re.search(rf"(?i:{_CUE}){_OPEN[:-1]}*{word}{right}", answer_text)
-                    or re.search(rf"{_OPEN}{word}{_CLOSE}", answer_text))
-    return re.search(left + word + right, answer_text) is not None
+        return re.compile(rf"(?i:{_CUE}){_OPEN[:-1]}*{word}{right}|{_OPEN}{word}{_CLOSE}")
+    return re.compile(left + word + right)
 
 
 #: "[2]", "[1, 3]", "Source 2", "Sources 1 and 3".
