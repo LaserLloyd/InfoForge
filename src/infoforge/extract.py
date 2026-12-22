@@ -72,7 +72,8 @@ class _Table:
 
 
 def _span(value: str | None, limit: int) -> int:
-    return max(1, min(int(value), limit)) if value and value.strip().isdecimal() else 1
+    digits = (value or "").strip()
+    return max(1, min(int(digits), limit)) if digits.isdecimal() and len(digits) < 9 else 1
 
 
 class _TextExtractor(HTMLParser):
@@ -130,7 +131,9 @@ class _TextExtractor(HTMLParser):
         start, col, down = table.cell
         table.cell = None
         if down > 1 and self._repeated < _MAX_REPEATED:
-            text = " ".join("".join(self.parts[start:]).split())[:200]
+            # Only the start: a table nested in a table is inside every outer cell.
+            text = "".join(p[:1000] for p in self.parts[start:start + 200])
+            text = " ".join(text.split())[:200]
             for offset in range(table.blanks + 1):
                 table.below[col + offset] = (down - 1, "" if offset else text)
 
@@ -167,6 +170,8 @@ class _TextExtractor(HTMLParser):
                     return
             else:
                 return
+        if tag in _BLOCK_TAGS or tag in ("tr", "td", "th", "li", "table"):
+            self._scripts.clear()       # an unclosed <sup> ends with its paragraph
         attr = dict(attrs)
         if tag == "math" and attr.get("alttext"):
             self.parts.append(f" {attr['alttext']} ")
@@ -192,7 +197,7 @@ class _TextExtractor(HTMLParser):
             self.parts.append("\n• ")
         elif tag in _BLOCK_TAGS:
             self.parts.append("\n")
-        elif tag in ("sup", "sub"):
+        elif tag in ("sup", "sub") and len(self._scripts) < _MAX_SCRIPT_DEPTH:
             self._scripts.append((tag, len(self.parts)))
         elif tag in ("del", "s", "strike"):
             self.parts.append(" [struck out: ")
@@ -235,7 +240,7 @@ class _TextExtractor(HTMLParser):
         else:
             return
         inner = "".join(self.parts[start:]).strip()
-        before = "".join(self.parts[max(0, start - 3):start])
+        before = "".join(p[-40:] for p in self.parts[max(0, start - 3):start])
         del self.parts[start:]
         if not inner or (tag == "sup" and _REF_MARK.fullmatch(inner)):
             return
@@ -260,6 +265,8 @@ class _TextExtractor(HTMLParser):
         return bool(self._skip and self._skip[1])
 
 
+#: Exponents of exponents deeper than this are plain text.
+_MAX_SCRIPT_DEPTH = 8
 #: More ``<`` than this before the closing ``>`` means it never was a tag.
 _MAX_NESTED_LT = 50
 
@@ -380,12 +387,18 @@ def strip_html(html_text: str) -> str:
         try:
             text = _extract(html_text)
         except Exception:
-            text = re.sub(r"<[^>]+>", " ", html_text)
+            text = re.sub(r"<[^<>]+>", " ", html_text)
     return _clean(text)
 
 
+def squeeze(text: str) -> str:
+    """Runs of 100 and more of one symbol as three: they say nothing, and make
+    patterns that look for the end of a sentence crawl."""
+    return re.sub(r"([^\w\s])\1{99,}", r"\1\1\1", text)
+
+
 def _clean(text: str) -> str:
-    text = re.sub(r"\s+", " ", _INVISIBLE.sub("", text))
+    text = squeeze(re.sub(r"\s+", " ", _INVISIBLE.sub("", text)))
     text = re.sub(r"(?:; )+(?=;)", "", text)      # layout rows without any text
     return text.strip(" ;")
 
@@ -397,7 +410,7 @@ _PASSAGE_CHARS = 400
 _GAP = " […] "
 _ABBREVIATION = re.compile(r"(?:\b\w|\b(?:Mr|Mrs|Ms|Dr|St|Prof|Jr|Sr|No|vs|approx|ca|cf|etc"
                            r"|Inc|Ltd|Co|Gen|Col|Lt|Capt|Rev|Mt|Ft))\.$", re.I)
-_BREAK = re.compile(r"[.!?]+[\"'”’)\]]*(?=\s|$)|[。！？]|(?= [;•] )")
+_BREAK = re.compile(r"(?<![.!?])[.!?]+[\"'”’)\]]*(?=\s|$)|[。！？]|(?= [;•] )")
 
 
 def sentence_ends(text: str) -> list[int]:
@@ -440,9 +453,9 @@ def clip(text: str, limit: int) -> str:
     if cut < limit // 2:
         cut = limit
     if text[cut - 1:cut].isdigit() and text[cut:cut + 1] not in ("", " "):
-        shorter = re.sub(r"[\d.,]+$", "", text[:cut])
+        shorter = text[:cut].rstrip("0123456789.,")
         return shorter or text[:cut]
-    return text[:cut].rstrip()
+    return text[:cut].rstrip() or text[:limit]
 
 
 def stem(word: str) -> str:

@@ -120,8 +120,9 @@ SETTINGS: tuple[Setting, ...] = (
             "advanced", "llm", minimum=1),
     Setting("kiwix_timeout_s", "integer", 60, "Longest a whole lookup (all its searches and "
             "articles together) may take, in seconds.", "advanced", "retrieval", minimum=1),
-    Setting("total_timeout_s", "integer", 600, "Longest the answering step may take, over all "
-            "endpoints and waits together, in seconds.", "advanced", "llm", minimum=1),
+    Setting("total_timeout_s", "integer", 0, "Longest the answering step may take, over all "
+            "endpoints and waits together, in seconds. 0 = 600, or timeout_s + hold_wait_s when "
+            "that is longer.", "advanced", "llm", minimum=0),
     Setting("max_tokens", "integer", 2048, "Longest reply the model may write. A reply cut "
             "off before it answers is not used.", "advanced", "llm", minimum=1),
     Setting("hold_wait_s", "integer", 300, "Seconds to wait out an endpoint that answers "

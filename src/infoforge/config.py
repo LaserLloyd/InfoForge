@@ -126,7 +126,7 @@ class Config:
     search_pool: int = 15
     timeout_s: int = 180
     kiwix_timeout_s: int = 60
-    total_timeout_s: int = 600
+    total_timeout_s: int = 0
     max_tokens: int = 2048
     hold_wait_s: int = 300
     corpus_max_age_days: int = 400
@@ -147,6 +147,12 @@ class Config:
     def endpoints(self) -> tuple[Endpoint, ...]:
         """The full LLM chain: primary first, then each fallback in order."""
         return (self.primary,) + tuple(self.fallbacks)
+
+    @property
+    def answer_limit_s(self) -> float:
+        """The limit of the answering step.  Unset (0), it never cuts short a longer
+        ``timeout_s`` or ``hold_wait_s`` that the user chose."""
+        return self.total_timeout_s or max(600, self.timeout_s + self.hold_wait_s)
 
     @property
     def kiwix_public_url(self) -> str:

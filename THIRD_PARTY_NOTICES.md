@@ -20,7 +20,7 @@ ships with its package.
 
 | Package | Version | Licence |
 |---|---|---|
-| mcp (and mcp-types) | 2.4.0 | MIT |
+| mcp (and mcp-types) | 2.3.0 | MIT |
 | pydantic, pydantic-core | 2.14.1 / 2.50.1 | MIT |
 | starlette | 1.8.0 | BSD-3-Clause |
 | uvicorn | 0.54.0 | BSD-3-Clause |

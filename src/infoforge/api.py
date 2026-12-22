@@ -126,7 +126,8 @@ def ensure_kiwix(cfg: Config, session: requests.Session | None = None,
             "kiwix-serve",
             code="kiwix_unreachable",
         )
-    result = kiwix.ensure(cfg)
+    result = kiwix.ensure(cfg)      # may pull an image: that is not lookup time
+    _restart_clock(session, cfg.kiwix_timeout_s)
     if result["action"] != "none":
         (notify or note)(
             f"kiwix container {result['action']}: serving {', '.join(result['files'])}")
@@ -418,7 +419,7 @@ def _ask(cfg: Config, question: str, sources: list[retrieve.Source], *, strict: 
     # Exit 5 (every LLM down) propagates as LLMUnreachableError; `ask` turns it
     # into an envelope that still lists the sources, so the run is not a total
     # loss.
-    _restart_clock(session, cfg.total_timeout_s)
+    _restart_clock(session, cfg.answer_limit_s)
     result = answer_mod.answer_question(cfg, question, sources, session=session)
 
     # Order matters: a NOT_IN_SOURCES reply usually names a title ("Eiffel

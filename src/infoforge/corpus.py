@@ -250,7 +250,7 @@ def _health(cfg: Config, session: requests.Session | None) -> dict:
         problems.append("no archive is enabled in the config's zims: list")
     up = kiwix.is_up(cfg, session=session)
     if not up:
-        problems.append(f"kiwix-serve does not answer at {cfg.kiwix_url}")
+        problems.append(f"kiwix-serve does not answer at {cfg.kiwix_public_url}")
     served = kiwix.books(cfg, session=session) if up else None
     by_name = {b.name: b for b in served or []}
     local = cfg.zim_dir.is_dir()

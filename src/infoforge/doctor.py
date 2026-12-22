@@ -334,9 +334,9 @@ def run(explicit_config: str | None = None,
 
     # --- kiwix HTTP
     if kiwix.is_up(cfg, session=session):
-        report.add("kiwix http", True, f"{cfg.kiwix_url} responds")
+        report.add("kiwix http", True, f"{cfg.kiwix_public_url} responds")
     else:
-        report.add("kiwix http", False, f"{cfg.kiwix_url} does not respond")
+        report.add("kiwix http", False, f"{cfg.kiwix_public_url} does not respond")
 
     # --- full-text search
     served = {b.name: b for b in kiwix.books(cfg, session=session) or []}

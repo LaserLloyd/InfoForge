@@ -19,6 +19,7 @@ import re
 import secrets
 import time
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 import requests
@@ -32,7 +33,7 @@ from .config import (
     LLMUnreachableError,
     redact_url,
 )
-from .extract import sentence_ends
+from .extract import sentence_ends, squeeze
 from .grounding import citation_problems, cited_numbers, unsupported_numbers
 from .logging_ import event, warn
 from .retrieve import Source
@@ -163,6 +164,24 @@ def build_prompt(question: str, sources: list[Source]) -> str:
 
 # ---------------------------------------------------------------- CoT strip
 
+def _drop_reasoning(text: str) -> str:
+    """``text`` without its <think> blocks, in one pass over the tags.
+
+    An unterminated block runs to the end.  R1 distills often omit the *opening*
+    tag: everything up to a bare </think> is reasoning, not answer.
+    """
+    kept, start, inside = [], 0, False
+    for tag in re.finditer(r"<(/?)(?:think|thinking|reasoning)>", text, re.I):
+        if tag[1]:
+            if not inside:
+                kept.clear()
+            start, inside = tag.end(), False
+        elif not inside:
+            kept.append(text[start:tag.start()])
+            inside = True
+    return "".join(kept) + ("" if inside else text[start:])
+
+
 def strip_cot(text: str) -> str:
     """Remove chain-of-thought noise from a reply.
 
@@ -171,14 +190,8 @@ def strip_cot(text: str) -> str:
     `content` field.  The printed answer must be the answer.
     """
     # A model stuck repeating itself: long runs make the patterns below crawl.
-    text = re.sub(r"([*`_>#\-])\1{99,}", r"\1\1\1", re.sub(r"\s{100,}", "\n", text))
-    text = re.sub(r"<(think|thinking|reasoning)>.*?</\1>", "", text,
-                  flags=re.DOTALL | re.IGNORECASE)
-    text = re.sub(r"<(?:think|thinking|reasoning)>.*$", "", text,
-                  flags=re.DOTALL | re.IGNORECASE)  # unterminated block
-    # R1 distills often omit the OPENING tag: everything up to a bare
-    # </think> is reasoning, not answer.
-    text = re.split(r"</(?:think|thinking|reasoning)>", text, flags=re.IGNORECASE)[-1]
+    text = squeeze(re.sub(r"_{100,}", "___", re.sub(r"\s{100,}", "\n", text)))
+    text = _drop_reasoning(text)
     text = re.sub(r"```think\s*.*?```", "", text, flags=re.DOTALL)
     text = re.sub(r"^\s*```[a-zA-Z]*\s*", "", text)
     text = re.sub(r"\s*```\s*$", "", text)
@@ -294,7 +307,48 @@ def _first_sentence(text: str) -> str:
     return line[:ends[0]] if ends else line
 
 
-def parse_verdict(text: str) -> Verdict:
+#: "No source covers this", also after a marker.
+_NO_SOURCE_RE = re.compile(
+    r"\b(?:no|none\s+of\s+the|neither)\s+(?:\w+\s+)?(?:sources?|articles?|texts?|passages?)\s+"
+    r"(?:\w+\s+)?(?:covers?|mentions?|says?|states?|contains?|gives?|discuss(?:es)?|"
+    r"answers?|describes?|provides?)\b", re.I)
+#: After "but"/"however"/":" - still about what the sources hold, not the answer.
+_STILL_ABOUT_SOURCES = re.compile(
+    r"\b(?:they|sources?|articles?|texts?|passages?|only|mentions?|describes?|covers?|"
+    r"discuss(?:es)?|focus(?:es)?)\b", re.I)
+
+
+def _goes_on(opening: str) -> bool:
+    """Does a sentence that starts as a refusal still give the answer?
+
+    "The sources do not say exactly, but Emu War puts it in 1932" does; "... but
+    they describe the 2020 final" does not.
+    """
+    turn = re.search(r"\b(?:but|however)\b|:(?=[^:]*\d)", opening, re.I)
+    return bool(turn) and not _STILL_ABOUT_SOURCES.search(opening[turn.end():])
+
+
+def _title_lacks_it(sentence: str, titles: Sequence[str]) -> bool:
+    """"Emu War does not mention the winner": the article is the subject."""
+    low = sentence.lstrip(" \"'*_\u201c").lower()
+    return any(t and low.startswith(t.lower()) and re.match(
+        r"[\"'*_\u201d]*\s+(?:does|do|did)" + _NOT + r"\s+(?:\w+\s+)?(?:mention|say|state|specify|"
+        r"contain|provide|give|cover|discuss|describe|include|answer)\b", low[len(t):])
+        for t in titles)
+
+
+def _refuses_after_marker(opening: str, titles: Sequence[str]) -> bool:
+    if _sources_lack_it(opening) or _NO_SOURCE_RE.search(opening):
+        return not _goes_on(opening)
+    # These wordings are also how an article states a fact ("There was no mention of
+    # it in the treaty"), so a sentence that names its source is an answer.
+    if re.search(r"\b(?:according\s+to|per|see|source:?)\s", opening, re.I) or re.search(r"\[\d+\]|\([^()]+\)\W*$", opening):
+        return False
+    return bool(_REFUSAL_RE.search(opening) or _title_lacks_it(opening, titles)) \
+        and not _goes_on(opening)
+
+
+def parse_verdict(text: str, titles: Sequence[str] = ()) -> Verdict:
     """Read the model's grounding verdict out of an already CoT-stripped reply.
 
     When markers conflict, a refusal wins if the reply *opened* with a marker
@@ -337,10 +391,7 @@ def parse_verdict(text: str) -> Verdict:
     if echoed:
         return Verdict(VERDICT_NOT_IN_SOURCES, "model", body[echoed.end():] or body)
     opening = _first_sentence(body)
-    # "The sources do not say exactly, but 1932" and "do not give one figure: 330 m
-    # and 324 m" go on to answer.
-    goes_on = re.search(r"\b(?:but|however)\b|:[^:]*\d", opening, re.I)
-    if _sources_lack_it(opening) and not goes_on:
+    if _refuses_after_marker(opening, titles):
         return Verdict(VERDICT_NOT_IN_SOURCES, "fallback", body)
     return Verdict(VERDICT_ANSWERED, "model", body)
 
@@ -474,6 +525,8 @@ def _reply_text(resp) -> Reply:
                                "(raise max_tokens)")
         raise RuntimeError("the reply held only reasoning, no answer"
                            if content or reasoning else "empty reply from the LLM")
+    if re.fullmatch(r"[\W_]*ANSWERED[\W_]*", strip_cot(content)):
+        raise RuntimeError("the reply was a marker without an answer")
     reply = Reply(content)
     reply.truncated = cut
     return reply
@@ -568,13 +621,13 @@ def ask_llm(cfg: Config, prompt: str,
     """
     attempts: list[Attempt] = []
     causes: list[Exception] = []
-    end = time.monotonic() + cfg.total_timeout_s
+    end = time.monotonic() + cfg.answer_limit_s
     for endpoint in cfg.endpoints:
         shown = redact_url(endpoint.base_url)
         try:
             left = end - time.monotonic()
             if left <= 0:
-                raise RuntimeError(f"not tried: total_timeout_s ({cfg.total_timeout_s} s) is used up")
+                raise RuntimeError(f"not tried: total_timeout_s ({cfg.answer_limit_s:g} s) is used up")
             content = call_endpoint(replace(cfg, hold_wait_s=min(cfg.hold_wait_s, left)),
                                     endpoint, prompt, session=session)
         except LLMRequestError:
@@ -652,7 +705,7 @@ def cited_titles(answer_text: str, sources: list[Source]) -> list[str]:
 
 #: What stands before a title that is an ordinary word or a number.
 _CUE = r"(?:according to|per|see|source:?|article|titled|as|by)\s+(?:the\s+)?(?:article\s+)?"
-_OPEN, _CLOSE = "[\"'\u201c\u2018\u00ab\u300c\u300e*_`]+", "[\"'\u201d\u2019\u00bb\u300d\u300f*_`]"
+_OPEN, _CLOSE = "[\"'\u201c\u2018\u00ab\u300c\u300e*_`]", "[\"'\u201d\u2019\u00bb\u300d\u300f*_`]"
 
 
 def _title_pattern(form: str) -> re.Pattern[str]:
@@ -672,7 +725,7 @@ def _title_pattern(form: str) -> re.Pattern[str]:
     left = r"(?<![^\W_])" if form[0].isascii() and form[0].isalnum() else ""
     right = r"(?![^\W_])" if form[-1].isascii() and form[-1].isalnum() else ""
     if form.isascii() and form == form.lower() and form.isalnum():
-        return re.compile(rf"(?i:{_CUE}){_OPEN[:-1]}*{word}{right}|{_OPEN}{word}{_CLOSE}")
+        return re.compile(rf"(?i:{_CUE}){_OPEN}*{word}{right}|{_OPEN}{word}{_CLOSE}")
     return re.compile(left + word + right)
 
 
@@ -688,7 +741,7 @@ def answer_question(cfg: Config, question: str, sources: list[Source],
     citations."""
     prompt = build_prompt(question, sources)
     content, endpoint, attempts = ask_llm(cfg, prompt, session=session)
-    verdict = parse_verdict(strip_cot(content))
+    verdict = parse_verdict(strip_cot(content), [s.title for s in sources])
     if verdict.source == "fallback":
         warn(f"{endpoint.model_id} gave no ANSWERED:/NOT_IN_SOURCES: marker; "
              f"verdict inferred from phrasing ({verdict.verdict})")

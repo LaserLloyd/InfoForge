@@ -416,7 +416,7 @@ def lookup_titles(cfg: Config, books_name: str, phrase: str,
     """
     get = (session or requests).get
     found: list[Hit] = []
-    for title in _title_spellings(phrase):
+    for title in () if climbs(phrase) else _title_spellings(phrase):
         path = urllib.parse.quote(title.replace(" ", "_"), safe="")
         url = f"/content/{quote_book(books_name)}/{path}"
         try:
@@ -530,7 +530,7 @@ def parse_search_xml(text: str, errors: list[str] | None = None) -> list[Hit]:
         if entry.tag.rsplit("}", 1)[-1] not in ("item", "entry"):
             continue
         title = url = snippet = None
-        for child in entry.iter():
+        for child in entry:
             tag = child.tag.rsplit("}", 1)[-1]
             if tag == "title" and title is None:
                 title = (child.text or "").strip()
@@ -612,8 +612,15 @@ def split_content_path(result_url: str, root: str = "") -> tuple[str | None, lis
     book = urllib.parse.unquote(parts[1])
     # unquote-then-quote each component so an already-encoded path from the
     # search response does not get double-encoded on the way back out.
-    article = [urllib.parse.quote(urllib.parse.unquote(p), safe="") for p in parts[2:]]
-    return book, article
+    names = [urllib.parse.unquote(p) for p in parts[2:]]
+    if any(climbs(name) for name in (book, *names)):
+        return None, []             # an HTTP client would resolve it to another page
+    return book, [urllib.parse.quote(name, safe="") for name in names]
+
+
+def climbs(path: str) -> bool:
+    """Does a decoded path hold a ``.`` or ``..`` step, which leaves the archive?"""
+    return any(step in (".", "..") for step in path.replace("\\", "/").split("/"))
 
 
 def quote_book(book: str) -> str:
@@ -677,7 +684,8 @@ def fetch_page(cfg: Config, result_url: str,
     url, body = got
     stub = _META_REFRESH.search(body) if len(body) < _STUB_MAX_CHARS else None
     if stub and _hops > 0:
-        path = urllib.parse.unquote(stub.group(1).strip()).removeprefix("./")
+        path = urllib.parse.unquote(stub.group(1).strip())
+        path = re.sub(r"^(?:\.{1,2}/)+", "", path)     # relative to the archive's root
         target = f"/content/{quote_book(book)}/{urllib.parse.quote(path)}"
         return fetch_page(cfg, target, session, errors=errors, _hops=_hops - 1)
     return Page(url=url, html=body)
@@ -698,6 +706,7 @@ def _fetch(cfg: Config, result_url: str, session: requests.Session | None,
     encoded = "/".join(article)
     get = (session or requests).get
     quoted_book = quote_book(book)
+    failed: list[str] = []          # reported only when no address worked
     for url in (
         f"{cfg.kiwix_url}/raw/{quoted_book}/content/{encoded}",
         f"{cfg.kiwix_url}/content/{quoted_book}/{encoded}",
@@ -706,19 +715,24 @@ def _fetch(cfg: Config, result_url: str, session: requests.Session | None,
             resp = get(url, timeout=FETCH_TIMEOUT_S)
         except requests.exceptions.RequestException as exc:
             warn(f"fetch failed for {redact_url(url)}: {type(exc).__name__}")
-            if errors is not None:
-                errors.append(f"opening an article: {type(exc).__name__}")
+            failed.append(f"opening an article: {type(exc).__name__}")
             continue
         if resp.status_code == 404:
             continue
         if resp.status_code != 200:
-            warn(f"fetch failed for {url}: HTTP {resp.status_code}")
+            warn(f"fetch failed for {redact_url(url)}: HTTP {resp.status_code}")
+            failed.append(f"opening an article: HTTP {resp.status_code}")
             continue
+        kind = str((getattr(resp, "headers", None) or {}).get("Content-Type") or "text/html")
+        if not re.search(r"text/|html|xml", kind, re.I):
+            break                   # a picture or a PDF is not an article
         # A 302 ends on the target's /content/ page; the /raw address itself
         # (no redirect) says nothing new.
         served = urllib.parse.urlparse(str(getattr(resp, "url", "") or "")).path
         served = served.removeprefix(url_root(cfg))
         return (served if served.startswith("/content/") else result_url), _decoded(resp)
+    if errors is not None:
+        errors.extend(failed)
     warn(f"could not fetch article content for: {result_url}")
     return None
 

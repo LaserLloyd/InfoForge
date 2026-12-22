@@ -17,7 +17,7 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `studioforge` | boolean | `False` | advanced | `INFOFORGE_STUDIOFORGE` | Set true when base_url is a StudioForge server: chat bodies then carry its scheduling `priority` field and client header. |
 | `fallbacks` | list | `[]` | advanced | `INFOFORGE_FALLBACKS` | Endpoints `{model_id, base_url, api_key}` tried in order when the primary is unreachable (connection error / 5xx). An omitted api_key inherits the primary's when it is the same server. Via the environment this is a JSON list. |
 | `timeout_s` | integer, >= 1 | `180` | advanced | `INFOFORGE_TIMEOUT_S` | Timeout in seconds for LLM requests only. The kiwix HTTP timeouts are fixed (20 s search, 15 s suggest, 30 s fetch). |
-| `total_timeout_s` | integer, >= 1 | `600` | advanced | `INFOFORGE_TOTAL_TIMEOUT_S` | Longest the answering step may take, over all endpoints and waits together, in seconds. |
+| `total_timeout_s` | integer, >= 0 | `0` | advanced | `INFOFORGE_TOTAL_TIMEOUT_S` | Longest the answering step may take, over all endpoints and waits together, in seconds. 0 = 600, or timeout_s + hold_wait_s when that is longer. |
 | `max_tokens` | integer, >= 1 | `2048` | advanced | `INFOFORGE_MAX_TOKENS` | Longest reply the model may write. A reply cut off before it answers is not used. |
 | `hold_wait_s` | integer, >= 0 | `300` | advanced | `INFOFORGE_HOLD_WAIT_S` | Seconds to wait out an endpoint that answers busy (HTTP 503/429, e.g. StudioForge priority_hold) before moving to the next fallback. 0 fails straight through. |
 

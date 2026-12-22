@@ -96,4 +96,36 @@ class BoundedSession(requests.Session):
         timeout = kwargs.get("timeout")
         kwargs["timeout"] = min(timeout, left) if timeout else left
         call = super().request
-        return run_bounded(lambda: call(method, url, **kwargs), left)
+        end = Deadline(left)
+
+        def whole() -> requests.Response:
+            resp = call(method, url, **{**kwargs, "stream": True})
+            if isinstance(resp, requests.Response) and not kwargs.get("stream"):
+                _read_body(resp, end)
+            return resp
+        return run_bounded(whole, left)
+
+    def rebuild_auth(self, prepared_request, response) -> None:
+        """A redirect to another server loses the key, and gets none from netrc."""
+        headers = prepared_request.headers
+        if "Authorization" in headers and self.should_strip_auth(
+                response.request.url, prepared_request.url):
+            del headers["Authorization"]
+
+
+#: More than any article or model reply; a server that sends more is broken.
+MAX_BODY_BYTES = 32_000_000
+
+
+def _read_body(resp: requests.Response, end: Deadline) -> None:
+    """Load the body, but no more than fits and not past the deadline: the thread
+    of an abandoned call must end too."""
+    chunks, size = [], 0
+    for chunk in resp.iter_content(65536):
+        size += len(chunk)
+        if size > MAX_BODY_BYTES or end.expired:
+            resp.close()
+            raise requests.exceptions.Timeout("the reply did not end in time") if end.expired \
+                else requests.exceptions.ContentDecodingError("the reply is too large")
+        chunks.append(chunk)
+    resp._content = b"".join(chunks)
