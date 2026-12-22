@@ -15,6 +15,9 @@ since 2.0.0.
 - A fallback without its own `api_key` gets the primary's key only when it is the same server.
 - `~/.netrc` no longer replaces the configured key. A password in `kiwix_url` is no longer
   copied into citations, and a key or password echoed by the model server is not printed.
+- A model reply or a page made of one repeated symbol or tag no longer stalls InfoForge, and a
+  server's reply is limited to 32 MB.
+- An article address with `..` in it is refused.
 
 ### Added
 - `infoforge read` (CLI, API, MCP): the whole text of one article, part by part.
