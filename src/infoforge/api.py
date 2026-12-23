@@ -549,7 +549,7 @@ def zim_check_update(*, config: str | None = None, cfg: Config | None = None) ->
 
 
 def zim_update(file: str | None = None, *, keep_previous: bool = False,
-               config: str | None = None, cfg: Config | None = None,
+               repair: bool = False, config: str | None = None, cfg: Config | None = None,
                notify: Notify = None) -> dict:
     """Download, verify and switch to the newest dump (see :mod:`infoforge.corpus`).
 
@@ -568,7 +568,7 @@ def zim_update(file: str | None = None, *, keep_previous: bool = False,
         zim = next(z for z in cfg.zims if z.file == name)
         try:
             results.append(corpus_mod.update(cfg, zim, keep_previous=keep_previous,
-                                             notify=notify))
+                                             repair=repair, notify=notify))
         except corpus_mod.UpdateError as exc:   # the other archives still get their turn
             failures.append(f"{name}: {exc}")
     if failures:

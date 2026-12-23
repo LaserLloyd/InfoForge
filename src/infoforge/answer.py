@@ -75,16 +75,26 @@ _TERMINAL_CODES = frozenset({"lease_conflict"})
 
 
 class LLMRequestError(InfoForgeError):
-    """A 4xx that means the request itself is wrong — not worth a fallback."""
+    """A 4xx: this server will not take the request, however often it is sent.
+
+    The next fallback is still asked, because it has its own key and model, unless
+    the refusal is ``final`` (somebody else holds the lease: stand down).
+    """
 
     exit_code = EXIT_CONFIG
     code = "llm_rejected"
+    short = "request rejected"
+
+    def __init__(self, message: str = "", *, final: bool = False, **kwargs) -> None:
+        super().__init__(message, **kwargs)
+        self.final = final
 
 
 class LLMKeyError(LLMRequestError):
     """The endpoint wants a key: none is set, or it refused the one it got."""
 
     code = "key_rejected"
+    short = "key refused or missing"
 
 
 @dataclass
@@ -538,7 +548,8 @@ def call_endpoint(cfg: Config, endpoint: Endpoint, prompt: str,
 
     Raises ConnectionError-ish ``requests`` exceptions and, for 5xx, a
     RuntimeError — both mean "try the next endpoint".  A 4xx that is not
-    transient raises LLMRequestError and stops the chain.  A 503/429 "busy",
+    transient raises LLMRequestError: the next endpoint is tried, and when none
+    answers this is the error that is reported.  A 503/429 "busy",
     or a structured ``error.code`` in the retry-safe set (``priority_hold``,
     ``model_busy``, ``benchmark_busy``, ``model_benchmarking``,
     ``client_quota``, ``lease_vacating``, or ``gpu_leased`` whose lease
@@ -572,7 +583,7 @@ def call_endpoint(cfg: Config, endpoint: Endpoint, prompt: str,
             # help.
             raise LLMRequestError(
                 f"{redact_url(endpoint.base_url)} refused the request ({code}): HTTP "
-                f"{resp.status_code}: {_body(cfg, endpoint, resp)}"
+                f"{resp.status_code}: {_body(cfg, endpoint, resp)}", final=True
             )
         hold_worthy = (
             resp.status_code in _HOLD_STATUS
@@ -621,6 +632,7 @@ def ask_llm(cfg: Config, prompt: str,
     """
     attempts: list[Attempt] = []
     causes: list[Exception] = []
+    refused: LLMRequestError | None = None
     end = time.monotonic() + cfg.answer_limit_s
     for endpoint in cfg.endpoints:
         shown = redact_url(endpoint.base_url)
@@ -630,7 +642,15 @@ def ask_llm(cfg: Config, prompt: str,
                 raise RuntimeError(f"not tried: total_timeout_s ({cfg.answer_limit_s:g} s) is used up")
             content = call_endpoint(replace(cfg, hold_wait_s=min(cfg.hold_wait_s, left)),
                                     endpoint, prompt, session=session)
-        except LLMRequestError:
+        except LLMRequestError as exc:
+            if not exc.final and endpoint is not cfg.endpoints[-1] or refused and not exc.final:
+                # Its key or its model is wrong: the next server has its own.
+                refused = refused or exc
+                attempts.append(Attempt(endpoint.model_id, shown, False, exc.short))
+                event("llm_attempt", model_id=endpoint.model_id, base_url=shown, ok=False,
+                      error="rejected")
+                warn(f"LLM {endpoint.model_id} at {shown} failed: {exc.short}")
+                continue
             attempts.append(Attempt(endpoint.model_id, shown, False,
                                     "request rejected"))
             event("llm_attempt", model_id=endpoint.model_id,
@@ -650,6 +670,8 @@ def ask_llm(cfg: Config, prompt: str,
               base_url=shown, ok=True)
         return content, endpoint, attempts
 
+    if refused:
+        raise refused       # what a person can put right; the others are in the warnings
     tried = "\n".join(f"  {a.model_id}@{a.base_url}: {a.error}" for a in attempts)
     raise LLMUnreachableError(
         "no configured LLM gave a usable answer, so every one counts as unreachable; tried:\n"

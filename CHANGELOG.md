@@ -5,6 +5,30 @@ versions follow [Semantic Versioning](https://semver.org/). Exit codes and the
 `reason` strings of `ask --json` are a stable contract and have not changed
 since 2.0.0.
 
+## [2.5.0] - 2026-12-23
+
+### Added
+- `web_users`: only the people named there may use the reader page through Tailscale Serve.
+  `doctor` warns when the page can be reached from elsewhere and nobody is named.
+- `infoforge zim update --go --repair` fetches a damaged archive again. One that is missing or cut
+  short is fetched again without the option, even when no newer dump exists.
+
+### Changed
+- A model server that refuses the key or the model name no longer ends the question: the next
+  fallback is asked. The refusal is the error reported when none of them answers.
+- A download that loses its connection continues by itself, and the monthly update is tried again
+  every two hours, at most five times.
+- The installer uses uv's own Python, so an upgrade of the system's Python no longer breaks the
+  installed command, and it restarts a reader page that an earlier run set up.
+- The reader page waits at most four minutes for an answer and serves at most 64 connections.
+
+### Fixed
+- A question made of filler words ("of the of the ...") kept kiwix-serve busy until the time limit.
+  Slow title lookups now leave time for the search, and a search that failed is not repeated in
+  other words.
+- A disk that fills up during a download gets its space back.
+- `keys set` keeps the comment behind the `api_key` value.
+
 ## [2.4.0] - 2026-12-23
 
 ### Security

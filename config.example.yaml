@@ -89,6 +89,7 @@ corpus_max_age_days: 400   # doctor and health warn about an older archive; 0 = 
 web_bind: "127.0.0.1"
 web_port: 8091
 web_hosts: []
+web_users: []         # login names let in through Tailscale Serve, e.g. ["avery@example.com"]
 
 # -------------------------------------------------------------------- privacy
 # The event log (~/.local/state/infoforge/log.jsonl, mode 600, rotated) stores

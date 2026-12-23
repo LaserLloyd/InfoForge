@@ -25,6 +25,7 @@ New in v2:
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import chain, combinations
@@ -171,8 +172,19 @@ def keyword_query(question: str) -> str:
     keywords = [_CONTRACTION_RE.sub("", t) for t in _tokens(question) if not _is_filler(t)]
     # The first of many words: a pasted text says what it is about at the start,
     # and the search joins every word with AND.
-    return " ".join(keywords[:MAX_QUERY_WORDS]) if keywords \
-        else question.strip()[:200]
+    if keywords:
+        return " ".join(keywords[:MAX_QUERY_WORDS])
+    raw = question.strip()
+    words = raw[:200].split()
+    if len(raw) > 200:
+        words = words[:-1] or words          # the last one was cut
+    # "to be or not to be" is a title; "of the of the of the ..." is only work.
+    return raw[:200] if len(words) <= MAX_PHRASE_WORDS else \
+        " ".join(list(dict.fromkeys(w.lower() for w in words))[:MAX_PHRASE_WORDS])
+
+
+def _only_fillers(phrase: str) -> bool:
+    return all(_is_filler(t) or len(t) < 2 for t in _tokens(phrase))
 
 
 def _tokens(question: str) -> list[str]:
@@ -461,11 +473,18 @@ def gather_hits(cfg: Config, question: str,
     for zim in cfg.enabled_zims:
         book = zim.books_name
 
-        # 1. exact-title lookups first.
+        # 1. exact-title lookups first.  The title index is asked for what those
+        #    miss, but not for fillers ("of the"), which match a good part of all
+        #    titles, and not beyond its share of the time: a question made of
+        #    such words used to keep kiwix-serve busy until the limit.
         found = 0
+        suggest_until = time.monotonic() + cfg.kiwix_timeout_s / 3
         for phrase in phrases:
             named = lookup_titles(cfg, book, phrase, session=session, errors=errors)
-            if not named:
+            if not named and not _only_fillers(phrase):
+                if time.monotonic() > suggest_until:
+                    errors.append("title lookup: out of time")
+                    break
                 guess = suggest(cfg, book, phrase, session=session, errors=errors)
                 named = [guess] if guess else []
             for hit in named:
@@ -476,8 +495,15 @@ def gather_hits(cfg: Config, question: str,
                 if found >= MAX_SUGGEST_HITS:
                     break
 
+        if found and _only_fillers(keywords):
+            continue        # "The Who": the title is the answer, the words are everywhere
+
         # 2. full-text over the reduced keyword query.
+        failed = len(errors)
         pool = search(cfg, book, keywords, cfg.search_pool, session=session, errors=errors)
+        if len(errors) > failed:
+            hits.extend(pool)
+            continue        # it failed or took too long: more of the same would too
 
         # 3. progressive fallback: too few hits usually means the AND was too
         #    narrow, so retry with the 2-3 most distinctive keywords
@@ -488,7 +514,7 @@ def gather_hits(cfg: Config, question: str,
                 reverse=True
             )
             tight = " ".join(ranked_words[:3])
-            if tight and tight != keywords:
+            if {w.lower() for w in tight.split()} != {w.lower() for w in keywords.split()}:
                 pool = search(cfg, book, tight, cfg.search_pool, session=session,
                               errors=errors) or pool
 

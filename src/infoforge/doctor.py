@@ -332,6 +332,16 @@ def run(explicit_config: str | None = None,
                    "readable by anything that can reach this host (kiwix-serve has no "
                    "authentication); use 127.0.0.1 unless you mean it")
 
+    # --- the reader page, once it can be reached from elsewhere
+    if cfg.web_bind not in LOOPBACK_BINDS:
+        report.add("reader page", True,
+                   f"WARNING: web_bind is {cfg.web_bind} and the page has no sign-in; use "
+                   "127.0.0.1 and a proxy that signs people in")
+    elif cfg.web_hosts and not cfg.web_users:
+        report.add("reader page", True,
+                   "WARNING: web_hosts is set and web_users is not, so everybody who can reach "
+                   "the proxy can read here and use your model")
+
     # --- kiwix HTTP
     if kiwix.is_up(cfg, session=session):
         report.add("kiwix http", True, f"{cfg.kiwix_public_url} responds")

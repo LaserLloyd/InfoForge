@@ -74,7 +74,7 @@ You should see an answer followed by a list of cited articles and a licence line
 | [How it works](docs/overview.md) | The pipeline and why there is no vector store |
 | [CLI reference](docs/reference/cli.md), [config](docs/reference/config.md), [errors](docs/reference/errors.md), [MCP tools](docs/reference/mcp.md) | Generated from the code |
 | [Containers](docs/deploy/docker.md) | Running InfoForge in Docker |
-| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.4.0 |
+| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.5.0 |
 
 ## How it compares
 

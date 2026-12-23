@@ -38,6 +38,7 @@ def site(library, monkeypatch):
         conn.close()
         return out
     call.server, call.port = server, port
+    call.library, call.library_server = page.RequestHandlerClass.library, page
     yield call
     page.shutdown()
     page.server_close()

@@ -49,6 +49,7 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `web_bind` | string | `127.0.0.1` | advanced | `INFOFORGE_WEB_BIND` | Address `infoforge web` listens on. The page has no sign-in: keep it on loopback and put a proxy that signs people in in front of it. |
 | `web_port` | integer, 1-65535 | `8091` | advanced | `INFOFORGE_WEB_PORT` | Port `infoforge web` listens on. |
 | `web_hosts` | list | `[]` | advanced | `INFOFORGE_WEB_HOSTS` | Extra host names `infoforge web` answers to when it is reached through a proxy, for example `library.example.org`. Any other Host header is refused. Via the environment this is a JSON list. |
+| `web_users` | list | `[]` | advanced | `INFOFORGE_WEB_USERS` | Who may use the page through Tailscale Serve: login names such as `avery@example.com`. When set, a request that came through a proxy needs one of them, and only this machine itself gets in without. Via the environment this is a JSON list. |
 
 ## Privacy
 

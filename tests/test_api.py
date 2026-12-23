@@ -355,5 +355,5 @@ def test_doctor_returns_a_plain_dict(tmp_path):
 
 
 def test_config_show_and_schema_are_json_ready(cfg):
-    assert len(api.config_show(cfg=cfg)["settings"]) == 25
-    assert len(api.config_schema()["properties"]) == 25
+    assert len(api.config_show(cfg=cfg)["settings"]) == 26
+    assert len(api.config_schema()["properties"]) == 26

@@ -318,6 +318,8 @@ def _zim_verify(args) -> int:
     else:
         for row in result["archives"]:
             print(f"  {row['file']}: {row['problem'] or 'whole, matches its checksum'}")
+        if not result["ok"]:
+            print("Fetch it again with: infoforge zim update --go --repair --file <name>")
     return EXIT_OK if result["ok"] else EXIT_FAILED
 
 
@@ -330,7 +332,8 @@ def _zim_update(args) -> int:
         return code
     # `systemctl stop` and a shutdown send SIGTERM: let the switch undo itself.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    result = api.zim_update(args.file, keep_previous=args.keep_previous, config=args.config)
+    result = api.zim_update(args.file, keep_previous=args.keep_previous,
+                            repair=args.repair, config=args.config)
     if args.json:
         _dump(result)
         return EXIT_OK
@@ -684,6 +687,9 @@ def build_parser() -> argparse.ArgumentParser:
     zim.add_argument("--go", action="store_true",
                      help="update: really download and switch (a dump can be 50 GB)")
     zim.add_argument("--file", metavar="NAME", help="update: only this archive")
+    zim.add_argument("--repair", action="store_true",
+                     help="update: fetch the dump again even when it is not newer, for an "
+                          "archive that `zim verify` calls damaged")
     zim.add_argument("--keep-previous", action="store_true",
                      help="update: keep the old archive as <name>.previous")
     zim.add_argument("--quiet", action="store_true",

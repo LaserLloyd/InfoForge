@@ -10,6 +10,8 @@ Safety, since the page has no sign-in of its own:
 * it listens on loopback unless ``web_bind`` says otherwise;
 * a request must name a known host (loopback, ``web_bind`` or ``web_hosts``), so a
   web page elsewhere cannot reach it by pointing its own domain at 127.0.0.1;
+* with ``web_users`` set, whatever came through a proxy must carry the login name of
+  one of them, as Tailscale Serve puts it there (it removes a copy sent by the client);
 * POST requests must be same-origin JSON;
 * articles are passed through with a policy that runs no script and loads
   nothing from other sites;
@@ -19,6 +21,7 @@ Safety, since the page has no sign-in of its own:
 from __future__ import annotations
 
 import html
+import ipaddress
 import json
 import mimetypes
 import re
@@ -44,6 +47,8 @@ MAX_QUESTION = 500
 MAX_ASKS = 2            # answers being written at once
 MAX_LOOKUPS = 6         # searches, checks and articles being fetched at once
 MAX_HOLD_S = 45         # a reader does not wait five minutes for a busy model
+MAX_ANSWER_S = 240      # nor longer than this for an answer; the passages are there already
+MAX_CONNECTIONS = 64
 MAX_ARTICLE = 40_000_000
 
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -150,7 +155,8 @@ class Library:
         if not self.asks.acquire(blocking=False):
             return 429, {"ok": False, "reason": "busy", "sources": []}
         try:
-            cfg = replace(self.cfg, hold_wait_s=min(self.cfg.hold_wait_s, MAX_HOLD_S))
+            cfg = replace(self.cfg, hold_wait_s=min(self.cfg.hold_wait_s, MAX_HOLD_S),
+                          total_timeout_s=min(self.cfg.answer_limit_s, MAX_ANSWER_S))
             out = api.ask(question, cfg=cfg, ensure=False)
         finally:
             self.asks.release()
@@ -223,10 +229,33 @@ class Handler(BaseHTTPRequestHandler):
                                                    "fix": ""}, "sources": []})
 
     def _host_ok(self) -> bool:
-        if _host_name(self.headers.get("Host", "")) in self.library.hosts:
+        if _host_name(self.headers.get("Host", "")) not in self.library.hosts:
+            self._refuse(421, "this address is not in web_hosts")
+            return False
+        if not self._user_ok():
+            self._refuse(403, "this library is shared with named people only, and you are not "
+                              "signed in as one of them")
+            return False
+        return True
+
+    def _user_ok(self) -> bool:
+        """Is the reader at this machine, or one of ``web_users``?
+
+        Judged by the proxy's traces, not by the Host header alone: that one is
+        the client's to choose.
+        """
+        users = self.library.cfg.web_users
+        if not users:
             return True
-        self._refuse(421, "this address is not in web_hosts")
-        return False
+        if not ipaddress.ip_address(self.client_address[0].split("%")[0]).is_loopback:
+            return False            # nobody vouches for a name that comes from the network
+        came_through_proxy = any(
+            name.lower().startswith(("x-forwarded-", "tailscale-"))
+            or name.lower() in ("forwarded", "via", "x-real-ip") for name in self.headers)
+        if not came_through_proxy:
+            return _host_name(self.headers.get("Host", "")) in _LOOPBACK
+        names = self.headers.get_all("Tailscale-User-Login") or []
+        return len(names) == 1 and names[0].strip().lower() in users
 
     # -------------------------------------------------------------- routes
 
@@ -365,6 +394,27 @@ def _with_bar(page: bytes) -> bytes:
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+
+    def __init__(self, *args, **kwargs) -> None:
+        self._places = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address) -> None:
+        """One thread per connection, but not without end."""
+        if not self._places.acquire(timeout=2):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:       # no thread was started that would give it back
+            self._places.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._places.release()
 
     def handle_error(self, request, client_address) -> None:
         """A reader who closed the page is not an error worth a traceback."""

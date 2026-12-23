@@ -191,6 +191,7 @@ def test_an_archive_that_does_not_answer_is_rolled_back(upstream, monkeypatch, f
 def test_an_interrupted_download_continues(upstream, monkeypatch):
     cfg, server = upstream
     monkeypatch.setattr(corpus, "CHUNK", 10)
+    monkeypatch.setattr(corpus, "TRIES_WITHOUT_PROGRESS", 0)     # one try, as if stopped
     server.cut_after = 100
     with pytest.raises(UpdateError, match="again to continue"):
         update(cfg)

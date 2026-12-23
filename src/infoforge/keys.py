@@ -180,13 +180,20 @@ def _atomic_write(path: Path, text: str) -> None:
 _KEY_LINE = re.compile(r"^api_key[ \t]*:.*$", re.M)
 
 
+def _comment(line: str) -> str:
+    """The comment behind the value of an ``api_key`` line, with its spaces."""
+    match = re.fullmatch(r"""api_key[ \t]*:[ \t]*(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"'#]*)"""
+                         r"([ \t]+#.*)", line)
+    return match.group(1) if match else ""
+
+
 def _write_config_key(cfg: Config, value: str) -> None:
     """Change the ``api_key:`` line of the config file and nothing else."""
     text = cfg.path.read_text(encoding="utf-8")
     line = f"api_key: {json.dumps(value)}"
     if len(_KEY_LINE.findall(text)) > 1:
         raise ConfigError(f"{cfg.path} has more than one api_key line; edit it by hand")
-    new = _KEY_LINE.sub(lambda _: line, text) if _KEY_LINE.search(text) \
+    new = _KEY_LINE.sub(lambda old: line + _comment(old.group(0)), text) if _KEY_LINE.search(text) \
         else text.rstrip("\n") + f"\n\n{line}\n"
     before, after = yaml.safe_load(text), None
     try:

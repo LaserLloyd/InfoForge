@@ -179,13 +179,13 @@ def test_a_refusal_is_an_answer_not_a_fallback_trigger(cfg):
     assert len(session.urls) == 1
 
 
-def test_a_bad_request_stops_the_chain(cfg):
-    # A 400 means our request is wrong (bad model id / auth); it would fail the
-    # same way on every endpoint, so retrying is noise.
-    session = ChainSession(FakeResponse(400, "no such model"))
-    with pytest.raises(LLMRequestError, match="model_id"):
+def test_a_bad_request_is_reported_when_no_other_model_answers(cfg):
+    # The next endpoint has its own model and key, so it is asked; when it refuses
+    # too, the first refusal is the one to put right.
+    session = ChainSession(FakeResponse(400, "no such model"), FakeResponse(400, "nor here"))
+    with pytest.raises(LLMRequestError, match="model_id 'test-model'|'test-model'"):
         answer_mod.answer_question(cfg, "q", SOURCES, session=session)
-    assert len(session.urls) == 1
+    assert len(session.urls) == 2
 
 
 def test_all_endpoints_down_raises_exit_5(cfg):

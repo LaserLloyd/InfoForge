@@ -133,6 +133,7 @@ class Config:
     web_bind: str = "127.0.0.1"
     web_port: int = 8091
     web_hosts: tuple[str, ...] = ()
+    web_users: tuple[str, ...] = ()
     log_questions: bool = False
     path: Path | None = None
     #: Where each key's effective value came from:
@@ -246,11 +247,12 @@ def _parse_zims(raw, where: str) -> tuple[Zim, ...]:
     return tuple(out)
 
 
-def _parse_hosts(raw, where: str) -> tuple[str, ...]:
+def _parse_names(raw, where: str, key: str = "web_hosts",
+                 what: str = "host names") -> tuple[str, ...]:
     if raw is None:
         return ()
     if not isinstance(raw, list) or not all(isinstance(h, str) and h.strip() for h in raw):
-        raise ConfigError(f"{where}: web_hosts must be a list of host names")
+        raise ConfigError(f"{where}: {key} must be a list of {what}")
     return tuple(h.strip().lower() for h in raw)
 
 
@@ -492,7 +494,8 @@ def load(explicit: str | os.PathLike[str] | None = None,
         corpus_max_age_days=scalar("corpus_max_age_days"),
         web_bind=scalar("web_bind") or "127.0.0.1",
         web_port=scalar("web_port"),
-        web_hosts=_parse_hosts(values["web_hosts"][0], values["web_hosts"][2]),
+        web_hosts=_parse_names(*values["web_hosts"][::2]),
+        web_users=_parse_names(*values["web_users"][::2], "web_users", "login names"),
         log_questions=scalar("log_questions"),
         path=path if file_found else None,
         sources=sources,
@@ -528,8 +531,8 @@ def show(cfg: Config) -> dict:
         elif setting.key == "zims":
             value = [{"file": z.file, "name": z.name, "enabled": z.enabled,
                       "license": z.license_label} for z in cfg.zims]
-        elif setting.key == "web_hosts":
-            value = list(cfg.web_hosts)
+        elif setting.key in ("web_hosts", "web_users"):
+            value = list(getattr(cfg, setting.key))
         elif setting.secret:
             value = "***" if value else ""
         elif setting.key in ("base_url", "kiwix_url"):

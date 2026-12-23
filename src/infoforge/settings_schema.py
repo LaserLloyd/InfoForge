@@ -139,6 +139,10 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("web_hosts", "list", [], "Extra host names `infoforge web` answers to when it is "
             "reached through a proxy, for example `library.example.org`. Any other Host "
             "header is refused. Via the environment this is a JSON list.", "advanced", "web"),
+    Setting("web_users", "list", [], "Who may use the page through Tailscale Serve: login names "
+            "such as `avery@example.com`. When set, a request that came through a proxy "
+            "needs one of them, and only this machine itself gets in without. Via the "
+            "environment this is a JSON list.", "advanced", "web"),
     Setting("log_questions", "boolean", False, "Store question text in the event log "
             "(~/.local/state/infoforge/log.jsonl). Off by default: only a hash and the "
             "length are stored.", "advanced", "privacy"),

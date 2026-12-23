@@ -106,7 +106,7 @@ default, range, environment variable — is
 | `base_url` | *(required)* | OpenAI-compatible API root; InfoForge POSTs to `{base_url}/chat/completions`. |
 | `api_key` | `""` | Bearer token. Omitted from requests when empty. Prefer `INFOFORGE_API_KEY` over plaintext in the file; `doctor` flags a readable file that holds one. |
 | `studioforge` | `false` | Set `true` when the endpoint is a StudioForge server (adds its scheduling `priority`). |
-| `fallbacks` | `[]` | `{model_id, base_url, api_key}` tried in order when the primary is unreachable. |
+| `fallbacks` | `[]` | `{model_id, base_url, api_key}` tried in order when the primary cannot answer ([below](#the-fallback-chain)). |
 | `kiwix_bind` | `127.0.0.1` | Host address the container publishes on. Leave it on loopback: kiwix-serve has no authentication. |
 | `kiwix_port` | `8090` (see below) | Host port. |
 | `kiwix_url` | *(derived)* | Base URL of kiwix-serve. Set it to use your own server. |
@@ -131,11 +131,13 @@ running container, so set the key explicitly if you hit the collision.
 
 ### The fallback chain
 
-`fallbacks` exists for one specific failure: the machine hosting your big model
-is asleep. InfoForge falls through to the next endpoint on a **connection or
-5xx failure** — never on a well-formed refusal, because a model that answered
-"the sources do not say" gave a correct answer and retrying it on a weaker
-model would be shopping for a worse one.
+`fallbacks` exists for the times when the first model cannot answer: its machine
+is asleep, it returns an error or nothing usable, or it refuses the key or the
+model name. InfoForge then asks the next endpoint, which has its own model and
+key. When none answers, a refused key or model name is the error you see, because
+that is the one you can put right. Two replies are final: "the sources do not say",
+because it is a correct answer and a weaker model would only give a worse one, and
+a model server that says somebody else has reserved it.
 
 ---
 
@@ -262,10 +264,21 @@ the old archive removed (`--keep-previous` keeps it); otherwise it is put back
 and the new file is set aside as `<name>.rejected`. An archive with its date in
 its file name gets the new name in your config file.
 
+A connection that drops is taken up again by itself. If the disk fills up, the
+download is deleted and the archive in use stays. An archive that is missing or cut
+short is fetched again by the next `infoforge zim update --go`, even when there is
+no newer dump. Damage inside the file shows only when all of it is read:
+
+```bash
+infoforge zim verify                                        # minutes for a big archive
+infoforge zim update --go --repair --file wikipedia.zim     # fetch that one again
+```
+
 Two optional timers do the watching (`deploy/install.sh --with-health
 --with-update`): every 30 minutes `infoforge health --fix --quiet`, and once a
-month the update. Both are silent unless something is wrong; then the unit fails
-with one line in its journal.
+month the update, tried again every two hours, at most five times, after a failure.
+Both are silent unless something is wrong; then the unit fails with one line in its
+journal.
 
 ## Keys
 
@@ -299,6 +312,17 @@ archive. It listens on loopback and has no sign-in, so to use it from a phone pu
 a proxy that signs people in in front of it and add the proxy's name to
 `web_hosts`; requests for any other host name are refused. Articles are shown with
 scripts switched off. `deploy/install.sh --with-web` keeps it running.
+
+With Tailscale Serve as the proxy you can also name the people who may read:
+
+```yaml
+web_hosts: ["library.example.org"]
+web_users: ["avery@example.com"]      # Tailscale login names
+```
+
+Serve adds the reader's login name to each request; anybody else gets a 403, and so
+does a request that came through a proxy without a name. Another proxy works only if
+it sets `Tailscale-User-Login` itself and removes a copy sent by the reader.
 
 ## Using it from an agent
 

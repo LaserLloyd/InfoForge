@@ -16,6 +16,7 @@ Nothing here runs unless it is asked to: a dump can be 50 GB or more.
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -47,6 +48,10 @@ _DATE_RE = re.compile(r"(\d{4})-(\d{2})")
 _DATED_NAME = re.compile(r"_(\d{4}-\d{2})$")
 #: Free space that must remain on the disk after a download.
 SPARE_BYTES = 5 * 1024**3
+#: Below this a running download gives its space back: a full disk stops more than us.
+LOW_BYTES = 1024**3
+TRIES_WITHOUT_PROGRESS = 3
+RETRY_WAIT_S = 20
 CHUNK = 4 * 1024 * 1024
 #: A new dump with fewer articles than this share of the old one is refused.
 MIN_ARTICLE_SHARE = 0.8
@@ -460,8 +465,35 @@ def published_sha256(release: Release) -> str:
     return match.group(1).lower()
 
 
+def _too_full(part: Path) -> UpdateError:
+    part.unlink(missing_ok=True)
+    return UpdateError("the disk filled up during the download, so the download was deleted; "
+                       "the archive in use is untouched. Make room and run the command again")
+
+
 def download(release: Release, part: Path, notify: Callable[[str], None]) -> None:
-    """Fetch into ``part``, continuing where an earlier attempt stopped."""
+    """Fetch into ``part``, continuing where an earlier attempt stopped.
+
+    A connection that drops is taken up again as long as each try gets further.
+    """
+    idle = 0
+    while True:
+        before = part.stat().st_size if part.exists() else 0
+        try:
+            return _download_once(release, part, notify)
+        except _Dropped as exc:
+            idle = 0 if part.exists() and part.stat().st_size > before else idle + 1
+            if idle >= TRIES_WITHOUT_PROGRESS:
+                raise UpdateError(f"{exc}; run the command again to continue it") from None
+            notify(f"{exc}; trying again")
+            time.sleep(RETRY_WAIT_S)
+
+
+class _Dropped(Exception):
+    """The download stopped before its end, for a reason that may pass."""
+
+
+def _download_once(release: Release, part: Path, notify: Callable[[str], None]) -> None:
     have = part.stat().st_size if part.exists() else 0
     headers = {"Range": f"bytes={have}-"} if have else {}
     try:
@@ -477,6 +509,8 @@ def download(release: Release, part: Path, notify: Callable[[str], None]) -> Non
                 for block in resp.iter_content(CHUNK):
                     fh.write(block)
                     have += len(block)
+                    if shutil.disk_usage(part.parent).free < LOW_BYTES:
+                        raise OSError(errno.ENOSPC, "almost no space left")
                     if time.monotonic() - shown > 30:
                         shown = time.monotonic()
                         notify(f"{have / 1e9:.1f} of {total / 1e9:.1f} GB")
@@ -484,11 +518,13 @@ def download(release: Release, part: Path, notify: Callable[[str], None]) -> Non
                 fh.flush()
                 os.fsync(fh.fileno())
             if total and have < total:
-                raise UpdateError(f"the download stopped at {have:,} of {total:,} bytes; "
-                                  "run the command again to continue it")
-    except (requests.exceptions.RequestException, OSError) as exc:
-        raise UpdateError(f"the download stopped ({type(exc).__name__}: {exc}); "
-                          "run the command again to continue it") from None
+                raise _Dropped(f"the download stopped at {have:,} of {total:,} bytes")
+    except requests.exceptions.RequestException as exc:     # also an OSError
+        raise _Dropped(f"the download stopped ({type(exc).__name__}: {exc})") from None
+    except OSError as exc:
+        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise _too_full(part) from None
+        raise UpdateError(f"the download cannot be written ({exc.strerror})") from None
 
 
 def _sha256(path: Path) -> str:
@@ -565,6 +601,8 @@ def _undo_switch(cfg: Config, journal: dict, new_goes_to: str) -> None:
         if target.exists():
             os.replace(target, folder / new_goes_to)
         os.replace(previous, current)
+    elif not journal.get("had_old", True) and target.exists():
+        os.replace(target, folder / new_goes_to)    # there was nothing before it
     _sync_dir(folder)
     problem = None
     if journal["new"] != journal["old"]:
@@ -579,6 +617,8 @@ def _undo_switch(cfg: Config, journal: dict, new_goes_to: str) -> None:
         except OSError as exc:
             problem = exc
     _journal_path(cfg).unlink(missing_ok=True)
+    if not current.exists():
+        return                       # nothing to serve, as before
     kiwix.recreate(replace(cfg, zims=tuple(
         replace(z, file=journal["old"]) if z.file == journal["new"] else z for z in cfg.zims)))
     _wait_up(cfg, None)
@@ -593,23 +633,30 @@ def _finish_interrupted(cfg: Config) -> str:
     try:
         journal = json.loads(path.read_text(encoding="utf-8"))
         old, new, release = journal["old"], journal["new"], journal["release"]
+        had_old = journal.get("had_old", True)
     except FileNotFoundError:
         return ""
     except (OSError, ValueError, KeyError, TypeError):
         path.unlink(missing_ok=True)
         return ""
-    if not previous_path(cfg.zim_dir / old).exists():
+    if not previous_path(cfg.zim_dir / old).exists() and (
+            had_old or not (cfg.zim_dir / new).exists()):
         # Cut off before the first move, or after the new archive was accepted.
         path.unlink(missing_ok=True)
         return ""
     # Complete but never accepted: kept as a finished download, to be checked again.
-    _undo_switch(cfg, {"old": old, "new": new}, f"{release}.part")
-    return f"undid an update that was cut off; {old} is back"
+    _undo_switch(cfg, {"old": old, "new": new, "had_old": had_old}, f"{release}.part")
+    return f"undid an update that was cut off; {old} is back" if had_old else \
+        "undid an update that was cut off"
 
 
-def update(cfg: Config, zim: Zim, *, keep_previous: bool = False,
+def update(cfg: Config, zim: Zim, *, keep_previous: bool = False, repair: bool = False,
            notify: Notify = None) -> dict:
     """Replace one archive with the newest dump, or leave everything as it was.
+
+    An archive that is missing or not whole is fetched again even when no newer
+    dump exists; ``repair`` does so for one that only its own checksum
+    (`infoforge zim verify`) shows to be damaged.
 
     The library keeps answering from the old archive during the download and
     the check; it is away only for the restart of kiwix-serve.  When the new
@@ -621,12 +668,13 @@ def update(cfg: Config, zim: Zim, *, keep_previous: bool = False,
                           "switched here; download it where it runs")
     try:
         with _lock(cfg, "update"):
-            return _update(cfg, zim, keep_previous, say)
+            return _update(cfg, zim, keep_previous, say, repair)
     except OSError as exc:
         raise UpdateError(f"{exc.strerror}: {exc.filename or cfg.zim_dir}") from None
 
 
-def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], None]) -> dict:
+def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], None],
+            repair: bool = False) -> dict:
     with _lock(cfg, "switch", wait=60):
         undone = _finish_interrupted(cfg)
         if _restore_previous(cfg.zim_dir / zim.file):
@@ -648,10 +696,14 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
         raise UpdateError(state["error"])
     if release is None:
         return {**state, "action": "not_listed"}
-    if state["newer_available"] is None:
+    fault = check_file(current) if current.exists() else "is missing"
+    if fault:
+        say(f"{zim.file} {fault}: fetching {release.file}")
+    repair = repair or bool(fault)
+    if not repair and state["newer_available"] is None:
         raise UpdateError(f"cannot tell how old {zim.file} is: start kiwix-serve first "
                           "(`infoforge serve start`)")
-    if not state["newer_available"]:
+    if not repair and not state["newer_available"]:
         return {**state, "action": "none"}
 
     rejected = cfg.zim_dir / f"{release.file}.rejected"
@@ -687,7 +739,10 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
         raise UpdateError(f"{release.file} {fault}; the current archive was kept")
 
     old_book = next((b for b in kiwix.books(cfg) or [] if b.name == zim.books_name), None)
-    journal = {"old": zim.file, "new": new_name, "release": release.file}
+    if repair:
+        old_book = None      # the same dump again, or one nobody can compare
+    journal = {"old": zim.file, "new": new_name, "release": release.file,
+               "had_old": current.exists()}
     new_cfg = replace(cfg, zims=tuple(replace(z, file=new_name) if z.file == zim.file
                                       else z for z in cfg.zims))
     previous = previous_path(current)
@@ -713,7 +768,10 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
             _undo_switch(cfg, journal, rejected.name)
             event("zim_update", ok=False, file=release.file)
             raise UpdateError(f"the new archive was not accepted ({problem}); the previous "
-                              f"one is being served again. The new file is {rejected.name}")
+                              f"one is being served again. The new file is {rejected.name}"
+                              if journal["had_old"] else
+                              f"the new archive was not accepted ({problem}). The new file is "
+                              f"{rejected.name}")
         # Accepted. Without the journal nothing would undo this any more.
         _journal_path(cfg).unlink(missing_ok=True)
         kept = previous.exists() and keep_previous

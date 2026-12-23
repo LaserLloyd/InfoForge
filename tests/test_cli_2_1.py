@@ -221,7 +221,7 @@ def test_config_show_text_and_json(config_file, capsys):
     assert "model_id" in out and "[file]" in out and "[default]" in out
     assert cli.main(["config", "show", "--json"]) == EXIT_OK
     payload = json.loads(capsys.readouterr().out)
-    assert len(payload["settings"]) == 25 and payload["schema_version"] == 1
+    assert len(payload["settings"]) == 26 and payload["schema_version"] == 1
 
 
 def test_config_show_with_env_only_names_no_file(monkeypatch, capsys):

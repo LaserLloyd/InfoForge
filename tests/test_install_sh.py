@@ -139,8 +139,8 @@ def test_install_seeds_a_private_config_with_the_new_port_and_never_overwrites(s
     if os.name == "posix":
         assert config.stat().st_mode & 0o777 == 0o600
     log = calls(sandbox)
-    assert "uv tool install --reinstall " + str(ROOT).replace("\\", "/") in " ".join(log) \
-        or any(line.startswith("uv tool install --reinstall") for line in log)
+    assert "uv tool install --managed-python --reinstall " + str(ROOT).replace("\\", "/") in " ".join(log) \
+        or any(line.startswith("uv tool install --managed-python --reinstall") for line in log)
     assert "infoforge serve start" in log and "infoforge doctor" in log
     assert (sandbox["tmp"] / "xdg" / "systemd" / "user" / "infoforge.service").is_file()
     assert not any(line.startswith("podman pull") for line in log), "pulling is opt-in"

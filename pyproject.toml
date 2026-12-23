@@ -1,6 +1,6 @@
 [project]
 name = "infoforge"
-version = "2.4.0"
+version = "2.5.0"
 description = "Ask questions grounded in local Kiwix ZIM archives with a local LLM."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -52,6 +52,7 @@ addopts = "-q"
 line-length = 100
 
 [tool.ruff.lint]
+per-file-ignores = { "tests/test_hardening.py" = ["F811"] }   # fixtures by name
 # Deliberately narrow: real errors (E4/E7/E9), pyflakes (F), and import order
 # (I).  Stylistic rewrites are left out — they turned readable multi-line word
 # lists into single 900-character lines.

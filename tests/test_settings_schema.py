@@ -39,6 +39,7 @@ ENV_SAMPLES = {
     "max_tokens": ("99", 99),
     "web_bind": ("::1", "::1"),
     "web_port": ("19091", 19091),
+    "web_users": ('["AVERY@example.com"]', ("avery@example.com",)),
     "web_hosts": ('["Lib.Example.org"]', ("lib.example.org",)),
 }
 
@@ -51,7 +52,7 @@ def load(tmp_path, text=MINIMAL, **kwargs):
 
 def test_schema_covers_every_key_and_every_config_field():
     keys = [s.key for s in schema.SETTINGS]
-    assert len(keys) == len(set(keys)) == 25
+    assert len(keys) == len(set(keys)) == 26
     fields = {f.name for f in dataclasses.fields(Config)} - {"path", "sources"}
     assert fields == set(keys)
 
@@ -161,7 +162,7 @@ def test_config_show_redacts_secrets_and_reports_sources(tmp_path):
     assert rows["zims"]["value"][0]["license"] == "CC BY-SA 4.0"
     assert rows["kiwix_url"]["source"] == "derived"
     assert rows["max_articles"]["env"] == "INFOFORGE_MAX_ARTICLES"
-    assert len(rows) == 25
+    assert len(rows) == 26
 
 
 def test_json_schema_describes_every_key(tmp_path):

@@ -1,8 +1,13 @@
 [Unit]
 Description=InfoForge: replace the archives with the newest dump, verified
+# A month is long to wait after a bad night: try again, but not for ever.
+StartLimitIntervalSec=2d
+StartLimitBurst=5
 
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=2h
 # Downloads up to 50 GB or more. Interrupted downloads continue on the next run;
 # an archive that does not verify or does not answer is never kept in service.
 ExecStart=%h/.local/bin/infoforge zim update --go --quiet

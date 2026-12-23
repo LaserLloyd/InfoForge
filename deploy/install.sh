@@ -263,8 +263,10 @@ need podman  "InfoForge serves ZIMs from a rootless podman container. Without po
 need systemctl "This installer wires a systemd --user unit."
 
 # ---------------------------------------------------------------- 1. package
-say "Installing the infoforge CLI (uv tool install --reinstall)"
-uv tool install --reinstall "$REPO_ROOT"
+say "Installing the infoforge CLI (uv tool install --managed-python --reinstall)"
+# uv's own Python, not the system's: an OS upgrade replaces that one and
+# leaves every environment built on it without an interpreter.
+uv tool install --managed-python --reinstall "$REPO_ROOT"
 [ -x "$BIN" ] || die "uv reported success but $BIN is not executable. \
 Is ~/.local/bin on uv's tool bin path? Try: uv tool update-shell"
 info "$BIN"
@@ -339,6 +341,13 @@ if [ "${#EXTRA_UNITS[@]}" -gt 0 ]; then
                 info "$unit is on" ;;
         esac
     done
+fi
+
+# A page that an earlier run set up keeps the old code until it is restarted.
+if [[ " ${EXTRA_UNITS[*]} " != *" infoforge-web.service "* ]] \
+        && systemctl --user is-active --quiet infoforge-web.service; then
+    systemctl --user restart infoforge-web.service
+    info "restarted infoforge-web.service"
 fi
 
 say "Health check (infoforge doctor)"
