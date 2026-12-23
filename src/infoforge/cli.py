@@ -89,7 +89,8 @@ def _print_sources(sources: list[dict], stream=None) -> None:
 # ---------------------------------------------------------------------- ask
 
 def _at_a_terminal() -> bool:
-    """A person typed this: agents and scripts run it without a terminal."""
+    """Probably a person: agents and scripts mostly run it without a terminal.
+    One that has a terminal (a pty, a loop in a shell) passes --priority itself."""
     return all(s is not None and not s.closed and s.isatty() for s in (sys.stdin, sys.stderr))
 
 
@@ -101,7 +102,7 @@ def cmd_ask(args) -> int:
             answer_mod.PRIORITY_PERSON if _at_a_terminal() else answer_mod.PRIORITY_PROGRAM))
         if args.max_wait is not None:
             cfg = replace(cfg, hold_wait_s=max(0, args.max_wait))
-    except InfoForgeError:
+    except Exception:  # noqa: BLE001 - whatever is wrong with the file
         cfg = None     # api.ask reports the same problem in the shape the caller expects
     result = api.ask(question, strict=not args.allow_uncited,
                      max_articles=args.max_articles, config=args.config, cfg=cfg,
@@ -639,7 +640,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--max-wait", type=int, metavar="SECONDS",
                      help="longest wait for a busy model before giving up "
                           "(default: hold_wait_s, 300)")
-    ask.add_argument("--priority", type=int, choices=(1, 2, 3),
+    ask.add_argument("--priority", type=int, choices=(1, 2, 3), metavar="{1,2,3}",
                      help="how urgent this is for a StudioForge server: 1 a person is waiting, "
                           "2 automated work somebody waits for, 3 background (default: the "
                           "config's priority, else 1 in a terminal and 2 otherwise)")

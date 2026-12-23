@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 
 import pytest
 from helpers import SOURCES
@@ -73,6 +74,20 @@ def test_mcp_is_a_program_and_the_page_is_a_person(sent):
     assert mcp_server.tool_ask("q")["ok"]
     assert web.Library(config_mod.load()).ask("q")[0] == 200
     assert sent == [2, 1]
+
+
+def test_the_config_counts_for_the_page_too(sent, monkeypatch):
+    monkeypatch.setenv("INFOFORGE_PRIORITY", "3")
+    assert web.Library(config_mod.load()).ask("q")[0] == 200
+    assert sent == [3]
+
+
+def test_an_unreadable_config_keeps_the_answer_shape(tmp_path, capsys):
+    bad = tmp_path / "bad.yaml"
+    bad.write_bytes(b"model_id: \xff\xfe\n")
+    assert cli.main(["--config", str(bad), "ask", "q", "--json"]) != 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["question"] == "q" and out["sources"] == []
 
 
 def test_only_the_three_tiers(sent, monkeypatch):

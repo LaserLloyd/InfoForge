@@ -106,7 +106,7 @@ default, range, environment variable — is
 | `base_url` | *(required)* | OpenAI-compatible API root; InfoForge POSTs to `{base_url}/chat/completions`. |
 | `api_key` | `""` | Bearer token. Omitted from requests when empty. Prefer `INFOFORGE_API_KEY` over plaintext in the file; `doctor` flags a readable file that holds one. |
 | `studioforge` | `false` | Set `true` when the endpoint is a StudioForge server (adds its scheduling `priority`). |
-| `priority` | `0` | With `studioforge`: `1` a person is waiting, `2` automated work somebody waits for, `3` background. `0` picks by caller: `1` for the reader page and a terminal, `2` for agents, MCP and scripts. `ask --priority` overrides it for one question. |
+| `priority` | `0` | With `studioforge`: `1` a person is waiting, `2` automated work somebody waits for, `3` background. `0` picks by caller: `1` for the reader page and a terminal, `2` for agents, MCP and scripts. `ask --priority` overrides it for one question; a batch loop in a terminal, or an agent that has one, should pass it. |
 | `fallbacks` | `[]` | `{model_id, base_url, api_key}` tried in order when the primary cannot answer ([below](#the-fallback-chain)). |
 | `kiwix_bind` | `127.0.0.1` | Host address the container publishes on. Leave it on loopback: kiwix-serve has no authentication. |
 | `kiwix_port` | `8090` (see below) | Host port. |

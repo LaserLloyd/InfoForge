@@ -23,7 +23,7 @@ See [errors.md](errors.md) for the full table; in short: 0 ok, 1 doctor found a 
 Answer a question from local zim sources.
 
 ```text
-infoforge ask question [question ...] [--json] [--strict] [--allow-uncited] [--max-wait SECONDS] [--priority PRIORITY] [--max-articles N]
+infoforge ask question [question ...] [--json] [--strict] [--allow-uncited] [--max-wait SECONDS] [--priority {1,2,3}] [--max-articles N]
 ```
 
 | Argument | Meaning | Default |
@@ -33,7 +33,7 @@ infoforge ask question [question ...] [--json] [--strict] [--allow-uncited] [--m
 | `--strict` | the default since 2.3: exit 4 if the answer cites none of the sources (accepted for older scripts) |  |
 | `--allow-uncited` | exit 0, with a warning, for an answer that cites no source |  |
 | `--max-wait` `SECONDS` | longest wait for a busy model before giving up (default: hold_wait_s, 300) |  |
-| `--priority` `PRIORITY` | how urgent this is for a StudioForge server: 1 a person is waiting, 2 automated work somebody waits for, 3 background (default: the config's priority, else 1 in a terminal and 2 otherwise) |  |
+| `--priority` `{1,2,3}` | how urgent this is for a StudioForge server: 1 a person is waiting, 2 automated work somebody waits for, 3 background (default: the config's priority, else 1 in a terminal and 2 otherwise) |  |
 | `--max-articles` `N` | override max_articles from the config |  |
 
 ## `infoforge search`

@@ -2,7 +2,7 @@
 
 InfoForge itself is released under MIT No Attribution (MIT-0; see [LICENSE](LICENSE)). It uses, or invokes,
 the components below. Versions are those pinned in `uv.lock` at the time of
-release 2.5.0; `uv.lock` is authoritative, and each component's own licence text
+release 2.6.0; `uv.lock` is authoritative, and each component's own licence text
 ships with its package.
 
 ## Python dependencies (installed with InfoForge)
@@ -34,7 +34,7 @@ Pygments (BSD-2-Clause), colorama (BSD-3-Clause). Built with hatchling (MIT).
 
 ## Bundled with the reader page
 
-`src/infoforge/webpage/ui-theme/` is a copy of [ThemeForge](https://github.com/LaserLloyd/ThemeForge) 2.1.0 (MIT-0): the colour themes and controls of `infoforge web`.
+`src/infoforge/webpage/ui-theme/` is a copy of [ThemeForge](https://github.com/LaserLloyd/ThemeForge) 2.1.0 (MIT-0): the colour themes and controls of `infoforge web`. <!-- scrub-ok: public repo URL -->
 
 ## External programs (executed, never linked or bundled)
 
