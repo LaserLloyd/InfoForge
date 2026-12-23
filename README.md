@@ -41,7 +41,7 @@ Ask questions against an offline copy of Wikipedia and get answers with citation
 - Keys by name, never shown: `infoforge keys` ([keys](docs/guide.md#keys))
 - Stable JSON output and exit codes for scripts ([exit codes](docs/guide.md#exit-codes))
 - MCP server for any MCP client ([MCP server](docs/guide.md#mcp-server))
-- Add-on for [DisPatch Chat](https://github.com/LaserLloyd/DisPatch_Chat) and a Python API ([agent use](docs/guide.md#using-it-from-an-agent))
+- Add-on for [DisPatch Chat](https://github.com/LaserLloyd/DisPatch_Chat) and a Python API ([agent use](docs/guide.md#using-it-from-an-agent)) <!-- scrub-ok: public repo URL -->
 - Build your own ZIM from a folder of files ([guide](docs/guide.md#building-your-own-database))
 - Managed kiwix container with autostart ([autostart](docs/guide.md#autostart))
 - No telemetry and no accounts ([network use and privacy](docs/guide.md#network-use))
@@ -68,7 +68,7 @@ You should see an answer followed by a list of cited articles and a licence line
 
 - Python 3.12 or newer and an OpenAI-compatible chat endpoint (StudioForge, LM Studio, llama.cpp, vLLM or a remote one).
 - `kiwix-serve`: managed for you with podman, or your own on any OS.
-- Works with: [StudioForge](https://github.com/LaserLloyd/StudioForge) as the model server, [DisPatch Chat](https://github.com/LaserLloyd/DisPatch_Chat) through the add-on.
+- Works with: [StudioForge](https://github.com/LaserLloyd/StudioForge) as the model server, [DisPatch Chat](https://github.com/LaserLloyd/DisPatch_Chat) through the add-on. <!-- scrub-ok: public repo URLs -->
 
 ## Documentation
 
@@ -100,3 +100,9 @@ Use Perplexity when you are connected and need current information. Use Gemini N
 ## License and contact
 
 MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; see [Content licensing](docs/guide.md#content-licensing). Security reports: [SECURITY.md](SECURITY.md). History: [CHANGELOG.md](CHANGELOG.md).
+
+## Recent updates
+
+- **2026-12-23 (2.5.0):** When the first model refuses your key or model name, the next one you configured is asked. A missing or damaged archive can be downloaded again with one command, and a short question such as "What is a novel?" now finds its article.
+
+Older changes are in [CHANGELOG.md](CHANGELOG.md).
