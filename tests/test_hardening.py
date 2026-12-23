@@ -163,7 +163,10 @@ def test_a_benchmark_lease_is_final_too(emus, monkeypatch, fake_response):
     ("Bats do not give birth to eggs. According to Bats, they bear live young.", "answered"),
     ("Water does not contain any information about that.", "not_in_sources"),
     ("Water does not give a date.", "not_in_sources"),
-    ("Water does not cover this.", "not_in_sources"),
+    ("Water does not cover the 2020 final.", "not_in_sources"),
+    ("Water does not include the height of the tower.", "not_in_sources"),
+    ("Water does not provide the winner. It describes a molecule.", "not_in_sources"),
+    ("Water does not cover dental care. Source: Water", "answered"),
     ("Water does not mention the winner.", "not_in_sources")])
 def test_a_subject_that_does_not_is_not_a_source_that_does_not(text, verdict):
     assert answer.parse_verdict("ANSWERED: " + text, ["Water", "Bats"]).verdict == verdict
@@ -235,7 +238,7 @@ def test_a_missing_archive_is_fetched_again(upstream):
 def test_a_missing_archive_whose_successor_fails_leaves_no_half_state(upstream, monkeypatch):
     cfg, _ = upstream
     (cfg.zim_dir / FILE).unlink()
-    monkeypatch.setattr(corpus, "_verify_served", lambda *a: "it does not answer")
+    monkeypatch.setattr(corpus, "_verify_served", lambda *a: "it has no full-text index")
     with pytest.raises(UpdateError, match="not accepted"):
         update(cfg)
     assert not (cfg.zim_dir / FILE).exists() and not corpus._journal_path(cfg).exists()
@@ -248,7 +251,7 @@ def test_a_rejected_replacement_for_a_missing_archive_is_not_served_on(upstream,
     (cfg.zim_dir / "notes.zim").write_bytes(OLD_BYTES)
     both = replace(cfg, zims=(*cfg.zims, Zim(file="notes.zim")))
     server.new_count = 0
-    monkeypatch.setattr(corpus, "_verify_served", lambda *a: "it does not answer")
+    monkeypatch.setattr(corpus, "_verify_served", lambda *a: "it has no full-text index")
     with monkeypatch.context() as gone:
         real = corpus.kiwix.recreate
         gone.setattr(corpus.kiwix, "recreate", lambda c: real(replace(c, zims=tuple(
@@ -285,6 +288,45 @@ def test_a_repair_that_cannot_be_done_is_not_a_success(upstream):
     server.catalog = "<feed/>"
     with pytest.raises(UpdateError, match="incomplete.*no archive of that name"):
         update(cfg)
+
+
+def test_an_archive_that_cannot_be_read_counts_as_damaged(upstream, monkeypatch):
+    cfg, server = upstream
+    path = cfg.zim_dir / FILE
+
+    class Bad:
+        def update(self, block):
+            raise OSError(errno.EIO, "Input/output error")
+    monkeypatch.setattr(corpus.hashlib, "md5", lambda **k: Bad())
+    assert "cannot be read in full" in corpus.check_content(path)
+    server.books[FILE.removesuffix(".zim")]["date"] = "2026-09-15"
+    assert corpus.update(cfg, cfg.zims[0], repair=True)["action"] == "updated"
+
+
+@pytest.mark.parametrize("missing,problem", [
+    (False, "kiwix-serve does not answer (ReadTimeout)"), (True, corpus.NOT_BACK),
+    (False, "kiwix-serve does not say what it serves")])
+def test_a_busy_machine_does_not_condemn_the_new_archive(upstream, monkeypatch, missing, problem):
+    cfg, _ = upstream
+    if missing:
+        (cfg.zim_dir / FILE).unlink()
+    with monkeypatch.context() as busy:
+        busy.setattr(corpus, "_verify_served", lambda *a: problem)
+        with pytest.raises(UpdateError, match="kept for the next try"):
+            update(cfg)
+    assert not list(cfg.zim_dir.glob("*.rejected"))
+    assert update(cfg)["action"] == "updated"
+
+
+def test_a_podman_failure_in_the_undo_says_both_reasons(upstream, monkeypatch):
+    cfg, _ = upstream
+
+    def no(c):
+        raise corpus.kiwix.KiwixError("podman said no")
+    monkeypatch.setattr(corpus.kiwix, "recreate", no)
+    with pytest.raises(UpdateError, match="podman said no.*files are back"):
+        api.zim_update(cfg=cfg, notify=lambda t: None)
+    assert (cfg.zim_dir / FILE).read_bytes() == OLD_BYTES
 
 
 def test_a_repair_leaves_a_whole_archive_alone(upstream):

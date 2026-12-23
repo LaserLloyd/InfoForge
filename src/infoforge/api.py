@@ -569,7 +569,7 @@ def zim_update(file: str | None = None, *, keep_previous: bool = False,
         try:
             results.append(corpus_mod.update(cfg, zim, keep_previous=keep_previous,
                                              repair=repair, notify=notify))
-        except corpus_mod.UpdateError as exc:   # the other archives still get their turn
+        except InfoForgeError as exc:   # the other archives still get their turn
             failures.append(f"{name}: {exc}")
     if failures:
         raise corpus_mod.UpdateError("\n".join(failures))

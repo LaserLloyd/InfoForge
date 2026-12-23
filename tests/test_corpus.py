@@ -360,7 +360,9 @@ def test_a_switch_cut_off_anywhere_is_undone(upstream, monkeypatch, tmp_path, st
         assert "changed meanwhile" in cfg.path.read_text()
 
 
-def test_an_undo_that_is_cut_off_is_finished(upstream, monkeypatch, tmp_path):
+@pytest.mark.parametrize("stop,seen", [
+    (PowerCut(), PowerCut), (OSError(28, "No space left on device"), UpdateError)])
+def test_an_undo_that_is_cut_off_is_finished(upstream, monkeypatch, tmp_path, stop, seen):
     cfg, server = upstream
     cfg, name = dated_config(cfg, server, tmp_path)
     real, writes = corpus._replace_text, []
@@ -368,12 +370,12 @@ def test_an_undo_that_is_cut_off_is_finished(upstream, monkeypatch, tmp_path):
     def write(path, text):
         writes.append(1)
         if len(writes) == 2:        # the first is the switch, the second its undo
-            raise PowerCut
+            raise stop
         real(path, text)
     with monkeypatch.context() as cut:
         cut.setattr(corpus, "_replace_text", write)
-        cut.setattr(corpus, "_verify_served", lambda *a: "it does not answer")
-        with pytest.raises(PowerCut):
+        cut.setattr(corpus, "_verify_served", lambda *a: "it has no full-text index")
+        with pytest.raises(seen):
             update(cfg)
     assert load(cfg.path).zims[0].file == NEW and not (cfg.zim_dir / NEW).exists()
     server.books = {}

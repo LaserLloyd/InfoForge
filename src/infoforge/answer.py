@@ -338,27 +338,30 @@ def _goes_on(opening: str) -> bool:
     return bool(turn) and not _STILL_ABOUT_SOURCES.search(opening[turn.end():])
 
 
-def _title_lacks_it(sentence: str, titles: Sequence[str]) -> bool:
-    """"Emu War does not mention the winner": the article is the subject."""
+def _title_lacks_it(sentence: str, titles: Sequence[str], rest: str = "") -> bool:
+    """"Emu War does not mention the winner": the article is the subject.
+
+    "Water does not contain carbon. According to Water, ..." is an answer: with a
+    verb that things do as well as articles, a source named afterwards decides.
+    """
     low = sentence.lstrip(" \"'*_\u201c").lower()
-    # "Water does not contain carbon", "Bats do not give birth to eggs": those verbs are
-    # about the article's silence only when what is missing is information.
-    return any(t and low.startswith(t.lower()) and re.match(
-        r"[\"'*_\u201d]*\s+(?:does|do|did)" + _NOT + r"\s+(?:\w+\s+)?(?:(?:mention|say|state|"
-        r"specify|discuss|describe|answer)\b|(?:contain|provide|give|cover|include)\s+"
-        r"(?:(?:this|that|it)\s*(?:[.,;]|$)|(?:\w+\s+){0,3}(?:information|details?|data|answers?|"
-        r"figures?|numbers?|dates?|names?|mention|topic|question|subject)\b))", low[len(t):])
-        for t in titles)
+    does_not = r"[\"'*_\u201d]*\s+(?:does|do|did)" + _NOT + r"\s+(?:\w+\s+)?"
+    telling = r"(?:mention|say|state|specify|discuss|describe)\b"
+    any_verb = r"(?:contain|provide|give|cover|include|answer)\b"
+    cited = re.search(r"\baccording\s+to\s|\bsources?:\s|\[[^\]]+\]", rest, re.I)
+    verbs = telling if cited else f"(?:{telling}|{any_verb})"
+    return any(t and low.startswith(t.lower()) and re.match(does_not + verbs, low[len(t):])
+               for t in titles)
 
 
-def _refuses_after_marker(opening: str, titles: Sequence[str]) -> bool:
+def _refuses_after_marker(opening: str, titles: Sequence[str], rest: str = "") -> bool:
     if _sources_lack_it(opening) or _NO_SOURCE_RE.search(opening):
         return not _goes_on(opening)
     # These wordings are also how an article states a fact ("There was no mention of
     # it in the treaty"), so a sentence that names its source is an answer.
     if re.search(r"\b(?:according\s+to|per|see|source:?)\s", opening, re.I) or re.search(r"\[\d+\]|\([^()]+\)\W*$", opening):
         return False
-    return bool(_REFUSAL_RE.search(opening) or _title_lacks_it(opening, titles)) \
+    return bool(_REFUSAL_RE.search(opening) or _title_lacks_it(opening, titles, rest)) \
         and not _goes_on(opening)
 
 
@@ -405,7 +408,7 @@ def parse_verdict(text: str, titles: Sequence[str] = ()) -> Verdict:
     if echoed:
         return Verdict(VERDICT_NOT_IN_SOURCES, "model", body[echoed.end():] or body)
     opening = _first_sentence(body)
-    if _refuses_after_marker(opening, titles):
+    if _refuses_after_marker(opening, titles, body[len(opening):]):
         return Verdict(VERDICT_NOT_IN_SOURCES, "fallback", body)
     return Verdict(VERDICT_ANSWERED, "model", body)
 

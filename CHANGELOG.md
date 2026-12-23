@@ -12,7 +12,8 @@ since 2.0.0.
   `doctor` warns when the page can be reached from elsewhere and nobody is named.
 - `infoforge zim update --go --repair` reads each archive in full and fetches a damaged one again.
   One that is missing or cut short is fetched again without the option, even when no newer dump
-  exists. A good copy kept with `--keep-previous` is put back first.
+  exists. A good copy that `--keep-previous` left under the same name is put back
+  first.
 
 ### Changed
 - A model server that refuses the key or the model name no longer ends the question: the next

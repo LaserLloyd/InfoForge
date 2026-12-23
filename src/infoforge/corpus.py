@@ -102,16 +102,19 @@ def check_content(path: Path) -> str:
     if problem:
         return problem
     digest = hashlib.md5(usedforsecurity=False)
-    left = path.stat().st_size - 16
-    with open(path, "rb") as fh:
-        while left:
-            block = fh.read(min(CHUNK, left))
-            if not block:
-                return "ended early while it was read"
-            digest.update(block)
-            left -= len(block)
-        return "" if fh.read(16) == digest.digest() else \
-            "is damaged: its content does not match its own checksum"
+    try:
+        left = path.stat().st_size - 16
+        with open(path, "rb") as fh:
+            while left:
+                block = fh.read(min(CHUNK, left))
+                if not block:
+                    return "ended early while it was read"
+                digest.update(block)
+                left -= len(block)
+            return "" if fh.read(16) == digest.digest() else \
+                "is damaged: its content does not match its own checksum"
+    except OSError as exc:       # a bad sector, or the file system's own checksum
+        return f"cannot be read in full ({exc.strerror or type(exc).__name__})"
 
 
 # -------------------------------------------------------------------- the probe
@@ -619,7 +622,8 @@ def _undo_switch(cfg: Config, journal: dict, new_goes_to: str) -> bool:
             problem = None if journal["old"] in names else exc
         except OSError as exc:
             problem = exc
-    _journal_path(cfg).unlink(missing_ok=True)
+    if not problem:
+        _journal_path(cfg).unlink(missing_ok=True)      # else the next run finishes this
     old_cfg = replace(cfg, zims=tuple(
         replace(z, file=journal["old"]) if z.file == journal["new"] else z for z in cfg.zims))
     if kiwix.zim_files(old_cfg):
@@ -795,9 +799,15 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
             raise
         if problem:
             event("zim_update", ok=False, file=release.file)
-            up = _undo_switch(cfg, journal, part.name)
+            try:
+                up = _undo_switch(cfg, journal, part.name)
+            except kiwix.KiwixError as exc:
+                raise UpdateError(f"the switch to the new archive failed ({problem}); the "
+                                  "files are back, but kiwix-serve did not start again: "
+                                  f"{str(exc).splitlines()[0]}") from None
             back = "; the previous one is being served again" if journal["had_old"] else ""
-            if not verdict or (problem == NOT_BACK and not up):
+            if not verdict or _NO_REPLY.search(problem) or (
+                    problem == NOT_BACK and not (up and journal["had_old"])):
                 raise UpdateError(f"the switch to the new archive failed ({problem}){back}. "
                                   "The download is kept for the next try")
             os.replace(part, rejected)
@@ -828,6 +838,8 @@ def _replace_text(path: Path, text: str) -> None:
 
 
 NOT_BACK = "kiwix-serve did not come back"
+#: A busy machine or a cold disk, which says nothing about the archive.
+_NO_REPLY = re.compile(r"does not answer|does not say|no complete reply|Timeout|ConnectionError")
 
 
 def _verify_served(cfg: Config, zim: Zim, old: kiwix.Book | None,
@@ -835,7 +847,10 @@ def _verify_served(cfg: Config, zim: Zim, old: kiwix.Book | None,
     """"" when the new archive is served, about as large as the old one, and answers."""
     if not _wait_up(cfg, None):
         return NOT_BACK
-    book = next((b for b in kiwix.books(cfg) or [] if b.name == zim.books_name), None)
+    served = kiwix.books(cfg)
+    if served is None:
+        return "kiwix-serve does not say what it serves"
+    book = next((b for b in served if b.name == zim.books_name), None)
     if book is None:
         return "kiwix-serve does not serve it"
     if old and old.date and book.date and book.date <= old.date:
