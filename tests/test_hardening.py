@@ -318,6 +318,18 @@ def test_a_busy_machine_does_not_condemn_the_new_archive(upstream, monkeypatch, 
     assert update(cfg)["action"] == "updated"
 
 
+def test_articles_that_come_too_late_are_not_called_empty(library, monkeypatch):
+    cfg, server = library
+    server.add("Emu War", "The Emu War was a 1932 operation.")
+
+    def late(cfg, url, session=None, errors=None):
+        if errors is not None:
+            errors.append("opening an article: ReadTimeout")
+    monkeypatch.setattr(corpus.kiwix, "fetch_page", late)
+    said = corpus.probe(cfg, "wikipedia_en_all_nopic")
+    assert corpus._NO_REPLY.search(said), said
+
+
 def test_a_podman_failure_in_the_undo_says_both_reasons(upstream, monkeypatch):
     cfg, _ = upstream
 

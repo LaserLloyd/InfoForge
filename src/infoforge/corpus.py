@@ -139,9 +139,12 @@ def probe(cfg: Config, book: str, session: requests.Session | None = None,
         if resp.status_code not in (301, 302, 303, 307, 308) or "/content/" not in where:
             problems.append(f"HTTP {resp.status_code} for a random article")
             continue
-        page = kiwix.fetch_page(cfg, where.removeprefix(kiwix.url_root(cfg)), session=session)
+        failed = len(problems)
+        page = kiwix.fetch_page(cfg, where.removeprefix(kiwix.url_root(cfg)), session=session,
+                                errors=problems)
         if page is None or not article_text(page.html):
-            problems.append("a random article opened empty")
+            if len(problems) == failed:
+                problems.append("a random article opened empty")
             continue
         opened += 1
         title = page_title(page.html) or urllib.parse.unquote(
