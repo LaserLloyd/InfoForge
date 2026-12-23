@@ -515,3 +515,14 @@ def test_doctor_rows_never_show_url_credentials(config_path, healthy, monkeypatc
         text = " ".join(c.detail for c in report.checks)
         assert "s3cretpw" not in text
         assert "***@127.0.0.1" in text
+
+
+@pytest.mark.parametrize("extra,said", [
+    ("", None),
+    ("web_hosts: [library.example.org]", "web_users is not"),
+    ("web_hosts: [library.example.org]\nweb_users: [avery@example.com]", None),
+    ("web_bind: 0.0.0.0", "no sign-in")])
+def test_a_page_that_others_can_reach_is_pointed_out(config_path, healthy, extra, said):
+    config_path.write_text(config_path.read_text() + extra + "\n")
+    row = rows(doctor.run(str(config_path), session=Net())).get("reader page")
+    assert said in row.detail if said else row is None

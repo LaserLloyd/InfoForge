@@ -139,8 +139,8 @@ def test_install_seeds_a_private_config_with_the_new_port_and_never_overwrites(s
     if os.name == "posix":
         assert config.stat().st_mode & 0o777 == 0o600
     log = calls(sandbox)
-    assert "uv tool install --managed-python --reinstall " + str(ROOT).replace("\\", "/") in " ".join(log) \
-        or any(line.startswith("uv tool install --managed-python --reinstall") for line in log)
+    assert any(line.startswith("uv tool install --managed-python --python >=3.12 --reinstall")
+               for line in log)
     assert "infoforge serve start" in log and "infoforge doctor" in log
     assert (sandbox["tmp"] / "xdg" / "systemd" / "user" / "infoforge.service").is_file()
     assert not any(line.startswith("podman pull") for line in log), "pulling is opt-in"
@@ -222,3 +222,17 @@ def test_optional_units_only_when_asked_and_removed_again(sandbox):
     assert run(sandbox, "--uninstall").returncode == 0
     assert not [p for p in sandbox["tmp"].rglob("infoforge*") if p.suffix in
                 (".service", ".timer")]
+
+
+def test_an_optional_unit_from_an_earlier_run_is_refreshed(sandbox):
+    assert run(sandbox, "--with-update").returncode == 0
+    unit = next(sandbox["tmp"].rglob("infoforge-update.service"))
+    unit.write_text("[Service]\n")
+    assert run(sandbox).returncode == 0
+    assert "StartLimitBurst" in unit.read_text()
+
+
+def test_a_reader_page_from_an_earlier_run_gets_the_new_code(sandbox):
+    # The systemctl stub says yes to `is-active`.
+    assert run(sandbox).returncode == 0
+    assert calls(sandbox).count("systemctl --user restart infoforge-web.service") == 1

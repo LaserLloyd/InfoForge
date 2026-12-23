@@ -267,18 +267,19 @@ its file name gets the new name in your config file.
 A connection that drops is taken up again by itself. If the disk fills up, the
 download is deleted and the archive in use stays. An archive that is missing or cut
 short is fetched again by the next `infoforge zim update --go`, even when there is
-no newer dump. Damage inside the file shows only when all of it is read:
+no newer dump. Damage inside the file shows only when all of it is read, which takes
+minutes for a big archive:
 
 ```bash
-infoforge zim verify                                        # minutes for a big archive
-infoforge zim update --go --repair --file wikipedia.zim     # fetch that one again
+infoforge zim verify                    # is every archive whole?
+infoforge zim update --go --repair      # the same check, then fetch the damaged one again
 ```
 
 Two optional timers do the watching (`deploy/install.sh --with-health
 --with-update`): every 30 minutes `infoforge health --fix --quiet`, and once a
-month the update, tried again every two hours, at most five times, after a failure.
-Both are silent unless something is wrong; then the unit fails with one line in its
-journal.
+month the update, which is tried up to three more times, two hours apart, after a
+failure. Both are silent unless something is wrong; then there is one line in the
+journal and the unit fails (the update's after its last try).
 
 ## Keys
 
@@ -320,9 +321,11 @@ web_hosts: ["library.example.org"]
 web_users: ["avery@example.com"]      # Tailscale login names
 ```
 
-Serve adds the reader's login name to each request; anybody else gets a 403, and so
-does a request that came through a proxy without a name. Another proxy works only if
-it sets `Tailscale-User-Login` itself and removes a copy sent by the reader.
+Serve adds the reader's login name to each request, and anybody who is not on the list
+gets a 403. This is for Serve's normal HTTPS mode. A proxy that passes requests on
+without adding a header (nginx as it comes, `tailscale serve --tcp`, an SSH tunnel)
+looks like this machine itself, so its readers are let in. Another proxy works only if it
+sets `Tailscale-User-Login` itself and removes a copy sent by the reader.
 
 ## Using it from an agent
 

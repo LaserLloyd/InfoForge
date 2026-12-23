@@ -33,8 +33,8 @@ api_key: ""
 # other OpenAI-compatible servers reject or ignore, so it stays off by default.
 studioforge: false
 
-# Tried in order when the primary is unreachable (connection error / 5xx).
-# A well-formed refusal or a 4xx is NOT a fallback trigger — that is an answer.
+# Tried in order when the primary cannot answer: away, an error, a refused key or
+# model name. "The sources do not say" is NOT a fallback trigger — that is an answer.
 fallbacks:
   - model_id: "your-fallback-model-id"
     base_url: "http://127.0.0.1:1234/v1"

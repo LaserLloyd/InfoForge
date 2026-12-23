@@ -115,6 +115,7 @@ def upstream(library, monkeypatch):
     server.new_count = 110
     monkeypatch.setattr(kiwix, "recreate", recreate)
     monkeypatch.setattr(kiwix, "podman_available", lambda: True)
+    monkeypatch.setattr(kiwix, "stop", lambda: server.books.clear())
     return cfg, server
 
 
@@ -181,8 +182,14 @@ def test_an_archive_that_does_not_answer_is_rolled_back(upstream, monkeypatch, f
         update(cfg)
     assert (cfg.zim_dir / FILE).read_bytes() == OLD_BYTES
     assert server.books["wikipedia_en_all_nopic"]["articles"] == 100
-    # and it is not downloaded again on the next timer run
     before = len(server.requests)
+    if fault == "container":
+        # The archive was not at fault: the download is there for the next try.
+        server.ranges.clear()
+        assert update(cfg)["action"] == "updated"
+        assert server.ranges == [f"bytes={len(NEW_BYTES)}-"]
+        return
+    # and it is not downloaded again on the next timer run
     with pytest.raises(UpdateError, match="was tried before"):
         update(cfg)
     assert not any(NEW in r for r in server.requests[before:])
@@ -351,6 +358,28 @@ def test_a_switch_cut_off_anywhere_is_undone(upstream, monkeypatch, tmp_path, st
     if dated:
         assert load(cfg.path).zims[0].file == name
         assert "changed meanwhile" in cfg.path.read_text()
+
+
+def test_an_undo_that_is_cut_off_is_finished(upstream, monkeypatch, tmp_path):
+    cfg, server = upstream
+    cfg, name = dated_config(cfg, server, tmp_path)
+    real, writes = corpus._replace_text, []
+
+    def write(path, text):
+        writes.append(1)
+        if len(writes) == 2:        # the first is the switch, the second its undo
+            raise PowerCut
+        real(path, text)
+    with monkeypatch.context() as cut:
+        cut.setattr(corpus, "_replace_text", write)
+        cut.setattr(corpus, "_verify_served", lambda *a: "it does not answer")
+        with pytest.raises(PowerCut):
+            update(cfg)
+    assert load(cfg.path).zims[0].file == NEW and not (cfg.zim_dir / NEW).exists()
+    server.books = {}
+    report = api.health(cfg=load(cfg.path), fix=True)
+    assert report["ok"], report
+    assert load(cfg.path).zims[0].file == name
 
 
 # ------------------------------------------------------- the config on the way

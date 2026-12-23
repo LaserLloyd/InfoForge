@@ -592,8 +592,11 @@ def _sync_dir(path: Path) -> None:
             os.close(fd)
 
 
-def _undo_switch(cfg: Config, journal: dict, new_goes_to: str) -> None:
-    """Put the old archive, its name in the config and its container back."""
+def _undo_switch(cfg: Config, journal: dict, new_goes_to: str) -> bool:
+    """Put the old archive, its name in the config and its container back.
+
+    Returns whether kiwix-serve answers again (or has nothing left to serve).
+    """
     folder = cfg.zim_dir
     current, target = folder / journal["old"], folder / journal["new"]
     previous = previous_path(current)
@@ -617,14 +620,18 @@ def _undo_switch(cfg: Config, journal: dict, new_goes_to: str) -> None:
         except OSError as exc:
             problem = exc
     _journal_path(cfg).unlink(missing_ok=True)
-    if not current.exists():
-        return                       # nothing to serve, as before
-    kiwix.recreate(replace(cfg, zims=tuple(
-        replace(z, file=journal["old"]) if z.file == journal["new"] else z for z in cfg.zims)))
-    _wait_up(cfg, None)
+    old_cfg = replace(cfg, zims=tuple(
+        replace(z, file=journal["old"]) if z.file == journal["new"] else z for z in cfg.zims))
+    if kiwix.zim_files(old_cfg):
+        kiwix.recreate(old_cfg)
+        up = _wait_up(cfg, None)
+    else:
+        kiwix.stop()                 # it would go on serving the file it has open
+        up = True
     if problem:
         raise UpdateError(f"the old archive is served again, but {cfg.path} still names "
                           f"{journal['new']}: write {journal['old']} there ({problem})")
+    return up
 
 
 def _finish_interrupted(cfg: Config) -> str:
@@ -639,8 +646,12 @@ def _finish_interrupted(cfg: Config) -> str:
     except (OSError, ValueError, KeyError, TypeError):
         path.unlink(missing_ok=True)
         return ""
-    if not previous_path(cfg.zim_dir / old).exists() and (
-            had_old or not (cfg.zim_dir / new).exists()):
+    moved = previous_path(cfg.zim_dir / old).exists() or (
+        not had_old and (cfg.zim_dir / new).exists())
+    # An undo that was itself cut off: the file is back, its name in the config is not.
+    renamed = new != old and not (cfg.zim_dir / new).exists() and any(
+        z.file == new for z in cfg.zims)
+    if not moved and not renamed:
         # Cut off before the first move, or after the new archive was accepted.
         path.unlink(missing_ok=True)
         return ""
@@ -655,8 +666,8 @@ def update(cfg: Config, zim: Zim, *, keep_previous: bool = False, repair: bool =
     """Replace one archive with the newest dump, or leave everything as it was.
 
     An archive that is missing or not whole is fetched again even when no newer
-    dump exists; ``repair`` does so for one that only its own checksum
-    (`infoforge zim verify`) shows to be damaged.
+    dump exists.  ``repair`` reads the archive in full first, and so also finds
+    damage that only its own checksum shows (as `infoforge zim verify` does).
 
     The library keeps answering from the old archive during the download and
     the check; it is away only for the restart of kiwix-serve.  When the new
@@ -686,24 +697,41 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
             cfg = load(cfg.path)
             zim = next((z for z in cfg.zims if family_of(z.books_name)
                         == family_of(zim.books_name)), zim)
-        if not kiwix.is_up(cfg):
+        if not kiwix.is_up(cfg) and kiwix.zim_files(cfg):
             kiwix.recreate(cfg)
             _wait_up(cfg, None)
     current = cfg.zim_dir / zim.file
+    previous = previous_path(current)
+    fault = check_file(current) if current.exists() else "is missing"
+    if repair and not fault:
+        say(f"reading {zim.file} in full")
+        fault = check_content(current)
+        if not fault:
+            say(f"{zim.file} is whole: there is nothing to repair")
+    if fault and previous.exists() and not check_content(previous):
+        # Kept from an earlier update (`--keep-previous`): better than a damaged one.
+        with _lock(cfg, "switch", wait=60):
+            os.replace(previous, current)
+            _sync_dir(cfg.zim_dir)
+            kiwix.recreate(cfg)
+            _wait_up(cfg, None)
+        say(f"{zim.file} {fault}: the previous archive is back in its place")
+        fault = ""
     state = check_update(cfg, zim)
     release = state.pop("_release", None)
     if state["error"]:
         raise UpdateError(state["error"])
     if release is None:
+        if fault:
+            raise UpdateError(f"{zim.file} {fault}, and the Kiwix catalogue has no archive of "
+                              "that name: put a good copy there yourself")
         return {**state, "action": "not_listed"}
-    fault = check_file(current) if current.exists() else "is missing"
     if fault:
         say(f"{zim.file} {fault}: fetching {release.file}")
-    repair = repair or bool(fault)
-    if not repair and state["newer_available"] is None:
+    if not fault and state["newer_available"] is None:
         raise UpdateError(f"cannot tell how old {zim.file} is: start kiwix-serve first "
                           "(`infoforge serve start`)")
-    if not repair and not state["newer_available"]:
+    if not fault and not state["newer_available"]:
         return {**state, "action": "none"}
 
     rejected = cfg.zim_dir / f"{release.file}.rejected"
@@ -714,10 +742,10 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
     if new_name != zim.file:
         _renamed_config(cfg, zim.file, new_name)   # say so now, not after the download
     part = cfg.zim_dir / f"{release.file}.part"
-    for old_part in cfg.zim_dir.glob(f"{state['family']}_*.zim.part"):
-        if old_part != part and family_of(old_part.name.removesuffix(".zim.part")) \
-                == state["family"]:
-            old_part.unlink()    # half of a dump that is no longer the newest
+    for left in cfg.zim_dir.glob(f"{state['family']}_*.zim.*"):
+        name, _, kind = left.name.rpartition(".zim.")
+        if kind in ("part", "rejected") and left != part and family_of(name) == state["family"]:
+            left.unlink()    # of a dump that is no longer the newest
     have = part.stat().st_size if part.exists() else 0
     free = shutil.disk_usage(cfg.zim_dir).free
     need = max(0, release.size - have) + SPARE_BYTES
@@ -733,23 +761,23 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
         part.unlink()
         raise UpdateError(f"{release.file} does not match its published checksum; the "
                           "download was deleted and the current archive kept")
-    fault = check_file(part)
-    if fault:
+    unusable = check_file(part)
+    if unusable:
         part.unlink()
-        raise UpdateError(f"{release.file} {fault}; the current archive was kept")
+        raise UpdateError(f"{release.file} {unusable}; the current archive was kept")
 
     old_book = next((b for b in kiwix.books(cfg) or [] if b.name == zim.books_name), None)
-    if repair:
+    if fault:
         old_book = None      # the same dump again, or one nobody can compare
     journal = {"old": zim.file, "new": new_name, "release": release.file,
                "had_old": current.exists()}
     new_cfg = replace(cfg, zims=tuple(replace(z, file=new_name) if z.file == zim.file
                                       else z for z in cfg.zims))
-    previous = previous_path(current)
     say("switching to the new archive")
     with _lock(cfg, "switch", wait=60):
         previous.unlink(missing_ok=True)   # kept from an earlier update
         _write_journal(cfg, journal)
+        verdict = False      # is the archive at fault, or this machine?
         try:
             if current.exists():
                 os.replace(current, previous)
@@ -759,19 +787,22 @@ def _update(cfg: Config, zim: Zim, keep_previous: bool, say: Callable[[str], Non
                 _replace_text(cfg.path, _renamed_config(cfg, zim.file, new_name))
             kiwix.recreate(new_cfg)
             problem = _verify_served(new_cfg, replace(zim, file=new_name), old_book, release)
+            verdict = bool(problem)
         except (InfoForgeError, OSError) as exc:
             problem = str(exc).splitlines()[0]
         except BaseException:
             _undo_switch(cfg, journal, f"{release.file}.part")
             raise
         if problem:
-            _undo_switch(cfg, journal, rejected.name)
             event("zim_update", ok=False, file=release.file)
-            raise UpdateError(f"the new archive was not accepted ({problem}); the previous "
-                              f"one is being served again. The new file is {rejected.name}"
-                              if journal["had_old"] else
-                              f"the new archive was not accepted ({problem}). The new file is "
-                              f"{rejected.name}")
+            up = _undo_switch(cfg, journal, part.name)
+            back = "; the previous one is being served again" if journal["had_old"] else ""
+            if not verdict or (problem == NOT_BACK and not up):
+                raise UpdateError(f"the switch to the new archive failed ({problem}){back}. "
+                                  "The download is kept for the next try")
+            os.replace(part, rejected)
+            raise UpdateError(f"the new archive was not accepted ({problem}){back}. "
+                              f"The new file is {rejected.name}")
         # Accepted. Without the journal nothing would undo this any more.
         _journal_path(cfg).unlink(missing_ok=True)
         kept = previous.exists() and keep_previous
@@ -796,11 +827,14 @@ def _replace_text(path: Path, text: str) -> None:
     _atomic_write(path, text)
 
 
+NOT_BACK = "kiwix-serve did not come back"
+
+
 def _verify_served(cfg: Config, zim: Zim, old: kiwix.Book | None,
                    release: Release) -> str:
     """"" when the new archive is served, about as large as the old one, and answers."""
     if not _wait_up(cfg, None):
-        return "kiwix-serve did not come back"
+        return NOT_BACK
     book = next((b for b in kiwix.books(cfg) or [] if b.name == zim.books_name), None)
     if book is None:
         return "kiwix-serve does not serve it"

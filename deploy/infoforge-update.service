@@ -1,8 +1,9 @@
 [Unit]
 Description=InfoForge: replace the archives with the newest dump, verified
 # A month is long to wait after a bad night: try again, but not for ever.
-StartLimitIntervalSec=2d
-StartLimitBurst=5
+# Longer than five slow downloads take, shorter than the month between two runs.
+StartLimitIntervalSec=20d
+StartLimitBurst=4
 
 [Service]
 Type=oneshot

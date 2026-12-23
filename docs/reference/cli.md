@@ -125,7 +125,7 @@ infoforge zim {list|check-update|update|verify} [--go] [--file NAME] [--repair] 
 | `action` (`list` \| `check-update` \| `update` \| `verify`) | update: replace an archive with the newest dump (needs --go); verify: read the archives in full against their checksum |  |
 | `--go` | update: really download and switch (a dump can be 50 GB) |  |
 | `--file` `NAME` | update: only this archive |  |
-| `--repair` | update: fetch the dump again even when it is not newer, for an archive that `zim verify` calls damaged |  |
+| `--repair` | update: read each archive in full first and fetch a damaged one again, even when there is no newer dump |  |
 | `--keep-previous` | update: keep the old archive as <name>.previous |  |
 | `--quiet` | update: print nothing when there is nothing newer |  |
 | `--json` | machine-readable output |  |

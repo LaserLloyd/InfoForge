@@ -38,7 +38,7 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 | [`podman_missing`](#podman_missing) | 2 | podman is not installed (needed only to run the kiwix container). |
 | [`podman_timeout`](#podman_timeout) | 2 | A read-only podman call (exists/inspect/ps) did not answer in time. |
 | [`container_failed`](#container_failed) | 2 | podman could not create, start or stop the kiwix container. |
-| [`llm_rejected`](#llm_rejected) | 2 | The LLM endpoint rejected the request itself (a 4xx that would fail identically on every endpoint). |
+| [`llm_rejected`](#llm_rejected) | 2 | The LLM endpoint rejected the request itself (a 4xx), and no fallback answered. |
 | [`key_missing`](#key_missing) | 2 | The LLM server needs a key and none is set. |
 | [`key_rejected`](#key_rejected) | 2 | The LLM server refused the key (HTTP 401 or 403). |
 | [`update_failed`](#update_failed) | 2 | `infoforge zim update` stopped. The archive in use was kept or put back. |
@@ -144,7 +144,7 @@ Every failure InfoForge reports is one row here. The **exit code** and **reason*
 ### llm_rejected
 
 - **Exit:** 2 (`reason`: `config`)
-- **What happened:** The LLM endpoint rejected the request itself (a 4xx that would fail identically on every endpoint).
+- **What happened:** The LLM endpoint rejected the request itself (a 4xx), and no fallback answered.
 - **Message:** <detail>
 - **Fix:** Check model_id, base_url and api_key against what the server serves.
 

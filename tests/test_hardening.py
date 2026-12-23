@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import http.client
 import json
 import threading
 import time
@@ -16,7 +17,7 @@ from test_corpus import FILE, NEW_BYTES, OLD_BYTES, update, upstream
 from test_web import JSON, site
 
 from infoforge import answer, api, cli, corpus, keys, retrieve, web
-from infoforge.config import Endpoint
+from infoforge.config import Endpoint, Zim
 from infoforge.corpus import UpdateError
 
 __all__ = ["site", "upstream"]     # fixtures from the two files above
@@ -141,6 +142,33 @@ def test_a_lease_that_somebody_else_holds_is_final(emus, monkeypatch):
     assert len(seen) == 1
 
 
+def test_a_benchmark_lease_is_final_too(emus, monkeypatch, fake_response):
+    cfg, _ = emus
+    body = {"error": {"code": "gpu_leased", "lease": {"kind": "benchmark"}}}
+    for status in (409, 503):
+        asked = []
+
+        class Session:
+            def post(self, url, **k):
+                asked.append(url)
+                return fake_response(status, "leased", body)
+        second = Endpoint(base_url="http://127.0.0.1:9/v1", model_id="second", api_key="")
+        with pytest.raises(answer.LLMRequestError):
+            answer.ask_llm(replace(cfg, fallbacks=(second,)), "p", session=Session())
+        assert len(asked) == 1
+
+
+@pytest.mark.parametrize("text,verdict", [
+    ("Water does not contain carbon. According to Water, it is H2O.", "answered"),
+    ("Bats do not give birth to eggs. According to Bats, they bear live young.", "answered"),
+    ("Water does not contain any information about that.", "not_in_sources"),
+    ("Water does not give a date.", "not_in_sources"),
+    ("Water does not cover this.", "not_in_sources"),
+    ("Water does not mention the winner.", "not_in_sources")])
+def test_a_subject_that_does_not_is_not_a_source_that_does_not(text, verdict):
+    assert answer.parse_verdict("ANSWERED: " + text, ["Water", "Bats"]).verdict == verdict
+
+
 # ------------------------------------------------------------ expensive questions
 
 def asked(server, what):
@@ -169,6 +197,24 @@ def test_a_search_that_failed_is_not_tried_in_other_words(emus):
     assert len(asked(server, "search")) == 1
 
 
+@pytest.mark.parametrize("question,title", [
+    ("What is a novel?", "Novel"), ("What is C?", "C (programming language)")])
+def test_a_filler_that_is_the_subject_is_still_looked_up(emus, question, title):
+    cfg, server = emus
+    server.add(title, "An article.")
+    assert title in [s["title"] for s in api.search(question, cfg=cfg)["sources"]]
+    assert title == "Novel" or asked(server, "suggest")
+    assert "What is" not in retrieve.title_phrases(question, question)
+
+
+def test_exact_titles_are_looked_up_after_the_time_for_guesses(emus, monkeypatch):
+    cfg, _ = emus
+    monkeypatch.setattr(retrieve, "suggest", lambda *a, **k: time.sleep(1.1))
+    monkeypatch.setattr(retrieve, "search", lambda *a, **k: [])
+    out = api.search("soldiers guns emu war", cfg=replace(cfg, kiwix_timeout_s=3))
+    assert out["sources"][0]["title"] == "Emu War"
+
+
 def test_slow_title_lookups_leave_time_for_the_search(emus, monkeypatch):
     cfg, server = emus
     monkeypatch.setattr(retrieve, "suggest", lambda *a, **k: time.sleep(0.4))
@@ -194,6 +240,57 @@ def test_a_missing_archive_whose_successor_fails_leaves_no_half_state(upstream, 
         update(cfg)
     assert not (cfg.zim_dir / FILE).exists() and not corpus._journal_path(cfg).exists()
     assert list(cfg.zim_dir.glob("*.rejected"))
+
+
+def test_a_rejected_replacement_for_a_missing_archive_is_not_served_on(upstream, monkeypatch):
+    cfg, server = upstream
+    (cfg.zim_dir / FILE).unlink()
+    (cfg.zim_dir / "notes.zim").write_bytes(OLD_BYTES)
+    both = replace(cfg, zims=(*cfg.zims, Zim(file="notes.zim")))
+    server.new_count = 0
+    monkeypatch.setattr(corpus, "_verify_served", lambda *a: "it does not answer")
+    with monkeypatch.context() as gone:
+        real = corpus.kiwix.recreate
+        gone.setattr(corpus.kiwix, "recreate", lambda c: real(replace(c, zims=tuple(
+            z for z in c.zims if (c.zim_dir / z.file).exists()))))
+        with pytest.raises(UpdateError, match="not accepted"):
+            update(both)
+    assert list(server.books) == ["notes"]
+
+
+def test_a_cut_off_switch_without_an_old_archive_goes_on(upstream, monkeypatch):
+    cfg, server = upstream
+    (cfg.zim_dir / FILE).rename(cfg.zim_dir / "x")
+    (cfg.zim_dir / FILE).write_bytes(NEW_BYTES)
+    corpus._write_journal(cfg, {"old": FILE, "new": FILE, "release": "r.zim", "had_old": False})
+    server.books = {}
+    real = corpus.kiwix.is_up
+    monkeypatch.setattr(corpus.kiwix, "is_up", lambda *a, **k: bool(server.books) and real(*a, **k))
+    assert update(cfg)["action"] == "updated"
+
+
+def test_a_kept_archive_comes_back_before_a_damaged_one_is_replaced(upstream):
+    cfg, server = upstream
+    path = cfg.zim_dir / FILE
+    corpus.previous_path(path).write_bytes(OLD_BYTES)
+    path.write_bytes(OLD_BYTES[:200])
+    server.catalog = "<feed/>"              # and nothing to fetch
+    assert update(cfg)["action"] == "not_listed"
+    assert path.read_bytes() == OLD_BYTES
+
+
+def test_a_repair_that_cannot_be_done_is_not_a_success(upstream):
+    cfg, server = upstream
+    (cfg.zim_dir / FILE).write_bytes(OLD_BYTES[:200])
+    server.catalog = "<feed/>"
+    with pytest.raises(UpdateError, match="incomplete.*no archive of that name"):
+        update(cfg)
+
+
+def test_a_repair_leaves_a_whole_archive_alone(upstream):
+    cfg, server = upstream
+    server.books[FILE.removesuffix(".zim")]["date"] = "2026-09-15"
+    assert corpus.update(cfg, cfg.zims[0], repair=True)["action"] == "none"
 
 
 def test_a_damaged_archive_is_fetched_again_on_request(upstream):
@@ -266,6 +363,23 @@ def test_a_connection_without_a_thread_gives_its_place_back(site, monkeypatch):
     for _ in range(web.MAX_CONNECTIONS + 1):
         with pytest.raises(RuntimeError):
             page.process_request(None, ("127.0.0.1", 1))
+
+
+def test_a_full_page_turns_the_next_connection_away(site, monkeypatch):
+    page = site.library_server
+    monkeypatch.setattr(page._places, "acquire", lambda timeout: False)
+    with pytest.raises((http.client.HTTPException, OSError)):
+        site("GET", "/")
+
+
+def test_a_reader_does_not_wait_for_ever(site, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(web.api, "ask", lambda q, cfg, **k: seen.update(
+        total=cfg.total_timeout_s) or {"ok": True, "sources": []})
+    page = site.library
+    page._cfg = replace(page._cfg, timeout_s=3000)
+    site("POST", "/api/ask", '{"question": "When was the Emu War?"}', **JSON)
+    assert seen["total"] == web.MAX_ANSWER_S
 
 
 def test_many_questions_at_once_in_one_process(emus, model):

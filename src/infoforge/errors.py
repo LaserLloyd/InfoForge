@@ -130,8 +130,8 @@ _ROWS = (
           "{detail}",
           "Run `podman logs infoforge-kiwix` and `infoforge doctor`."),
     _spec("llm_rejected", EXIT_CONFIG,
-          "The LLM endpoint rejected the request itself (a 4xx that would fail "
-          "identically on every endpoint).",
+          "The LLM endpoint rejected the request itself (a 4xx), and no fallback "
+          "answered.",
           "{detail}",
           "Check model_id, base_url and api_key against what the server serves."),
     _spec("key_missing", EXIT_CONFIG,

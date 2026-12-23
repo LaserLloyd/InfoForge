@@ -11,7 +11,8 @@ Safety, since the page has no sign-in of its own:
 * a request must name a known host (loopback, ``web_bind`` or ``web_hosts``), so a
   web page elsewhere cannot reach it by pointing its own domain at 127.0.0.1;
 * with ``web_users`` set, whatever came through a proxy must carry the login name of
-  one of them, as Tailscale Serve puts it there (it removes a copy sent by the client);
+  one of them, as Tailscale Serve puts it there (it removes a copy sent by the client).
+  A proxy that adds no header at all cannot be told from this machine;
 * POST requests must be same-origin JSON;
 * articles are passed through with a policy that runs no script and loads
   nothing from other sites;

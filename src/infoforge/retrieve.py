@@ -174,7 +174,7 @@ def keyword_query(question: str) -> str:
     # and the search joins every word with AND.
     if keywords:
         return " ".join(keywords[:MAX_QUERY_WORDS])
-    raw = question.strip()
+    raw = question.strip().rstrip("?!. ") or question.strip()     # not the word "novel?"
     words = raw[:200].split()
     if len(raw) > 200:
         words = words[:-1] or words          # the last one was cut
@@ -183,8 +183,10 @@ def keyword_query(question: str) -> str:
         " ".join(list(dict.fromkeys(w.lower() for w in words))[:MAX_PHRASE_WORDS])
 
 
-def _only_fillers(phrase: str) -> bool:
-    return all(_is_filler(t) or len(t) < 2 for t in _tokens(phrase))
+def _only_stopwords(phrase: str) -> bool:
+    """"of the", "to be or not to be"; not "novel" or "C", which are also subjects."""
+    return all({low, _CONTRACTION_RE.sub("", low)} & _STOPWORDS or low.endswith("n't")
+               for low in map(str.lower, _tokens(phrase)))
 
 
 def _tokens(question: str) -> list[str]:
@@ -298,16 +300,23 @@ def title_phrases(question: str, keywords: str) -> list[str]:
                                 for k in range(i + 1, j))):
                     yield " ".join(tokens[i:j + 1])
 
+    kw = _tokens(keywords)
+    bare = _only_stopwords(keywords)     # else "What is" only takes the place of "novel"
     lone_verbs = {t.lower() for t, ok in zip(tokens, subject) if not ok}
-    if all(w.lower() in lone_verbs for w in keywords.split()):
+    if all(w.lower() in lone_verbs for w in kw):
         lone_verbs = set()   # nothing but verbs: better a guess than no lookup
-    kw = keywords.split()
+    # Without the question mark of a question that was kept as it is ("novel?").
+    whole = keywords.strip(" ?!.,;:\"'")
 
     def sub_phrases() -> Iterator[str]:
+        if len(kw) <= MAX_PHRASE_WORDS and whole != " ".join(kw):
+            yield whole                    # "To be, or not to be"
         for size in range(min(len(kw), MAX_PHRASE_WORDS), 0, -1):
             for i in range(len(kw) - size + 1):
-                if size > 1 or kw[i].lower() not in lone_verbs:
-                    yield " ".join(kw[i:i + size])
+                phrase = " ".join(kw[i:i + size])
+                if (size > 1 or kw[i].lower() not in lone_verbs) and (
+                        bare or not _only_stopwords(phrase)):
+                    yield phrase
 
     seen: set[str] = set()
     out: list[str] = []
@@ -478,13 +487,16 @@ def gather_hits(cfg: Config, question: str,
         #    titles, and not beyond its share of the time: a question made of
         #    such words used to keep kiwix-serve busy until the limit.
         found = 0
+        late = False
         suggest_until = time.monotonic() + cfg.kiwix_timeout_s / 3
         for phrase in phrases:
             named = lookup_titles(cfg, book, phrase, session=session, errors=errors)
-            if not named and not _only_fillers(phrase):
+            if not named and not _only_stopwords(phrase):
                 if time.monotonic() > suggest_until:
-                    errors.append("title lookup: out of time")
-                    break
+                    if not late:
+                        errors.append("title lookup: out of time")
+                    late = True
+                    continue         # an exact title still costs next to nothing
                 guess = suggest(cfg, book, phrase, session=session, errors=errors)
                 named = [guess] if guess else []
             for hit in named:
@@ -495,7 +507,7 @@ def gather_hits(cfg: Config, question: str,
                 if found >= MAX_SUGGEST_HITS:
                     break
 
-        if found and _only_fillers(keywords):
+        if found and _only_stopwords(keywords):
             continue        # "The Who": the title is the answer, the words are everywhere
 
         # 2. full-text over the reduced keyword query.

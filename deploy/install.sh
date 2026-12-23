@@ -263,10 +263,10 @@ need podman  "InfoForge serves ZIMs from a rootless podman container. Without po
 need systemctl "This installer wires a systemd --user unit."
 
 # ---------------------------------------------------------------- 1. package
-say "Installing the infoforge CLI (uv tool install --managed-python --reinstall)"
+say "Installing the infoforge CLI (uv tool install --managed-python)"
 # uv's own Python, not the system's: an OS upgrade replaces that one and
 # leaves every environment built on it without an interpreter.
-uv tool install --managed-python --reinstall "$REPO_ROOT"
+uv tool install --managed-python --python '>=3.12' --reinstall "$REPO_ROOT"
 [ -x "$BIN" ] || die "uv reported success but $BIN is not executable. \
 Is ~/.local/bin on uv's tool bin path? Try: uv tool update-shell"
 info "$BIN"
@@ -312,6 +312,10 @@ say "systemd --user unit"
 mkdir -p "$UNIT_DIR"
 install -m 644 "$UNIT_SRC" "$UNIT_DIR/$UNIT_NAME"
 info "installed $UNIT_DIR/$UNIT_NAME (overwrote any previous copy)"
+# An optional unit from an earlier run gets this version's text too.
+for unit in "${ALL_EXTRA_UNITS[@]}"; do
+    [ ! -e "$UNIT_DIR/$unit" ] || install -m 644 "$REPO_ROOT/deploy/$unit" "$UNIT_DIR/$unit"
+done
 systemctl --user daemon-reload
 systemctl --user enable "$UNIT_NAME"
 info "enabled (WantedBy=default.target)"

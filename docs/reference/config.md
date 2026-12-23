@@ -15,7 +15,7 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `api_key` | string, secret | `""` | basic | `INFOFORGE_API_KEY` | Bearer token for the LLM endpoint. The Authorization header is omitted entirely when empty. Prefer the INFOFORGE_API_KEY environment variable over plaintext in the file. |
 | `api_key_file` | string | `""` | advanced | `INFOFORGE_API_KEY_FILE` | Where to read the key from when api_key is empty, for a machine that keeps its keys in one managed file: `/path/to/file` (the whole file is the key) or `/path/to/keys.env#NAME` (one NAME=value line). Read on every run, so a rotated key needs no change here. |
 | `studioforge` | boolean | `False` | advanced | `INFOFORGE_STUDIOFORGE` | Set true when base_url is a StudioForge server: chat bodies then carry its scheduling `priority` field and client header. |
-| `fallbacks` | list | `[]` | advanced | `INFOFORGE_FALLBACKS` | Endpoints `{model_id, base_url, api_key}` tried in order when the primary is unreachable (connection error / 5xx). An omitted api_key inherits the primary's when it is the same server. Via the environment this is a JSON list. |
+| `fallbacks` | list | `[]` | advanced | `INFOFORGE_FALLBACKS` | Endpoints `{model_id, base_url, api_key}` tried in order when the primary cannot answer (away, an error, a refused key or model name). An omitted api_key inherits the primary's when it is the same server. Via the environment this is a JSON list. |
 | `timeout_s` | integer, >= 1 | `180` | advanced | `INFOFORGE_TIMEOUT_S` | Timeout in seconds for LLM requests only. The kiwix HTTP timeouts are fixed (20 s search, 15 s suggest, 30 s fetch). |
 | `total_timeout_s` | integer, >= 0 | `0` | advanced | `INFOFORGE_TOTAL_TIMEOUT_S` | Longest the answering step may take, over all endpoints and waits together, in seconds. 0 = 600, or timeout_s + hold_wait_s when that is longer. |
 | `max_tokens` | integer, >= 1 | `2048` | advanced | `INFOFORGE_MAX_TOKENS` | Longest reply the model may write. A reply cut off before it answers is not used. |
@@ -49,7 +49,7 @@ Precedence, highest first: **command-line flag > environment variable > config f
 | `web_bind` | string | `127.0.0.1` | advanced | `INFOFORGE_WEB_BIND` | Address `infoforge web` listens on. The page has no sign-in: keep it on loopback and put a proxy that signs people in in front of it. |
 | `web_port` | integer, 1-65535 | `8091` | advanced | `INFOFORGE_WEB_PORT` | Port `infoforge web` listens on. |
 | `web_hosts` | list | `[]` | advanced | `INFOFORGE_WEB_HOSTS` | Extra host names `infoforge web` answers to when it is reached through a proxy, for example `library.example.org`. Any other Host header is refused. Via the environment this is a JSON list. |
-| `web_users` | list | `[]` | advanced | `INFOFORGE_WEB_USERS` | Who may use the page through Tailscale Serve: login names such as `avery@example.com`. When set, a request that came through a proxy needs one of them, and only this machine itself gets in without. Via the environment this is a JSON list. |
+| `web_users` | list | `[]` | advanced | `INFOFORGE_WEB_USERS` | Who may use the page through Tailscale Serve: login names such as `avery@example.com`. When set, a request that came through it needs one of them, and only this machine itself gets in without. Not for a proxy that adds no header of its own: that one looks like this machine. Via the environment this is a JSON list. |
 
 ## Privacy
 

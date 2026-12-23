@@ -42,9 +42,9 @@ from .retrieve import Source
 # repetitive source text, and this is extraction, not creative writing.
 TEMPERATURE = 0.3
 
-# HTTP statuses worth trying the next endpoint for.  Everything else in the 4xx
-# range is our own fault (bad model id, bad auth) and would fail identically
-# on every endpoint, so it stops the chain with a pointed error instead.
+# HTTP statuses that say "not now".  Everything else in the 4xx range is about
+# this endpoint's model id or key: the next endpoint is asked, and the refusal is
+# the error that is reported when none of them answers.
 # 409 used to be blanket-included here; per the integration contract a 409
 # is never blanket-retried — its ``error.code`` decides (see _error_code /
 # _TERMINAL_CODES / _HOLD_CODES below).
@@ -341,9 +341,13 @@ def _goes_on(opening: str) -> bool:
 def _title_lacks_it(sentence: str, titles: Sequence[str]) -> bool:
     """"Emu War does not mention the winner": the article is the subject."""
     low = sentence.lstrip(" \"'*_\u201c").lower()
+    # "Water does not contain carbon", "Bats do not give birth to eggs": those verbs are
+    # about the article's silence only when what is missing is information.
     return any(t and low.startswith(t.lower()) and re.match(
-        r"[\"'*_\u201d]*\s+(?:does|do|did)" + _NOT + r"\s+(?:\w+\s+)?(?:mention|say|state|specify|"
-        r"contain|provide|give|cover|discuss|describe|include|answer)\b", low[len(t):])
+        r"[\"'*_\u201d]*\s+(?:does|do|did)" + _NOT + r"\s+(?:\w+\s+)?(?:(?:mention|say|state|"
+        r"specify|discuss|describe|answer)\b|(?:contain|provide|give|cover|include)\s+"
+        r"(?:(?:this|that|it)\s*(?:[.,;]|$)|(?:\w+\s+){0,3}(?:information|details?|data|answers?|"
+        r"figures?|numbers?|dates?|names?|mention|topic|question|subject)\b))", low[len(t):])
         for t in titles)
 
 
@@ -577,7 +581,8 @@ def call_endpoint(cfg: Config, endpoint: Endpoint, prompt: str,
             timeout=cfg.timeout_s,
         )
         code = _error_code(resp) if resp.status_code >= 400 else None
-        if code in _TERMINAL_CODES:
+        if code in _TERMINAL_CODES or (
+                code == _GPU_LEASED_CODE and _gpu_leased_is_benchmark(resp)):
             # e.g. 409 lease_conflict: someone else holds the lease outright.
             # Never blanket-retried — force is never sent and looping cannot
             # help.
@@ -627,7 +632,8 @@ def ask_llm(cfg: Config, prompt: str,
             session: requests.Session | None = None) -> tuple[str, Endpoint, list[Attempt]]:
     """Walk the endpoint chain: primary, then each fallback.
 
-    Only transport-level failures advance the chain.  A model that answers
+    Whatever keeps an endpoint from answering advances the chain, except a
+    lease that somebody else holds (``final``).  A model that answers
     "the sources do not contain this" has done its job and is returned as-is.
     """
     attempts: list[Attempt] = []

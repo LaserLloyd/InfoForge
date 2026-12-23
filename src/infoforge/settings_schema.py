@@ -83,7 +83,7 @@ SETTINGS: tuple[Setting, ...] = (
             "chat bodies then carry its scheduling `priority` field and client header.",
             "advanced", "llm"),
     Setting("fallbacks", "list", [], "Endpoints `{model_id, base_url, api_key}` tried in order "
-            "when the primary is unreachable (connection error / 5xx). An omitted api_key "
+            "when the primary cannot answer (away, an error, a refused key or model name). An omitted api_key "
             "inherits the primary's when it is the same server. Via the environment this is a JSON list.",
             "advanced", "llm"),
     Setting("kiwix_bind", "string", "127.0.0.1", "Host address the kiwix container publishes "
@@ -140,9 +140,10 @@ SETTINGS: tuple[Setting, ...] = (
             "reached through a proxy, for example `library.example.org`. Any other Host "
             "header is refused. Via the environment this is a JSON list.", "advanced", "web"),
     Setting("web_users", "list", [], "Who may use the page through Tailscale Serve: login names "
-            "such as `avery@example.com`. When set, a request that came through a proxy "
-            "needs one of them, and only this machine itself gets in without. Via the "
-            "environment this is a JSON list.", "advanced", "web"),
+            "such as `avery@example.com`. When set, a request that came through it needs one of "
+            "them, and only this machine itself gets in without. Not for a proxy that adds no "
+            "header of its own: that one looks like this machine. Via the environment this is "
+            "a JSON list.", "advanced", "web"),
     Setting("log_questions", "boolean", False, "Store question text in the event log "
             "(~/.local/state/infoforge/log.jsonl). Off by default: only a hash and the "
             "length are stored.", "advanced", "privacy"),

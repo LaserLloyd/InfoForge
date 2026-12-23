@@ -10,14 +10,17 @@ since 2.0.0.
 ### Added
 - `web_users`: only the people named there may use the reader page through Tailscale Serve.
   `doctor` warns when the page can be reached from elsewhere and nobody is named.
-- `infoforge zim update --go --repair` fetches a damaged archive again. One that is missing or cut
-  short is fetched again without the option, even when no newer dump exists.
+- `infoforge zim update --go --repair` reads each archive in full and fetches a damaged one again.
+  One that is missing or cut short is fetched again without the option, even when no newer dump
+  exists. A good copy kept with `--keep-previous` is put back first.
 
 ### Changed
 - A model server that refuses the key or the model name no longer ends the question: the next
   fallback is asked. The refusal is the error reported when none of them answers.
-- A download that loses its connection continues by itself, and the monthly update is tried again
-  every two hours, at most five times.
+- A download that loses its connection continues by itself, and the monthly update is tried up to
+  three more times, two hours apart.
+- When this machine, not the new archive, is what made a switch fail, the download is kept for the
+  next try. It used to be set aside as `.rejected`, which blocked every later update.
 - The installer uses uv's own Python, so an upgrade of the system's Python no longer breaks the
   installed command, and it restarts a reader page that an earlier run set up.
 - The reader page waits at most four minutes for an answer and serves at most 64 connections.
@@ -26,6 +29,9 @@ since 2.0.0.
 - A question made of filler words ("of the of the ...") kept kiwix-serve busy until the time limit.
   Slow title lookups now leave time for the search, and a search that failed is not repeated in
   other words.
+- "What is a novel?" did not find the article "Novel".
+- "Water does not contain carbon", an answer about the article "Water", was taken for a refusal.
+- An update whose undo was cut off left the config naming a file that did not exist.
 - A disk that fills up during a download gets its space back.
 - `keys set` keeps the comment behind the `api_key` value.
 

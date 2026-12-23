@@ -319,7 +319,7 @@ def _zim_verify(args) -> int:
         for row in result["archives"]:
             print(f"  {row['file']}: {row['problem'] or 'whole, matches its checksum'}")
         if not result["ok"]:
-            print("Fetch it again with: infoforge zim update --go --repair --file <name>")
+            print("Fetch it again with: infoforge zim update --go --repair")
     return EXIT_OK if result["ok"] else EXIT_FAILED
 
 
@@ -688,8 +688,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="update: really download and switch (a dump can be 50 GB)")
     zim.add_argument("--file", metavar="NAME", help="update: only this archive")
     zim.add_argument("--repair", action="store_true",
-                     help="update: fetch the dump again even when it is not newer, for an "
-                          "archive that `zim verify` calls damaged")
+                     help="update: read each archive in full first and fetch a damaged one "
+                          "again, even when there is no newer dump")
     zim.add_argument("--keep-previous", action="store_true",
                      help="update: keep the old archive as <name>.previous")
     zim.add_argument("--quiet", action="store_true",
