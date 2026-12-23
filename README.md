@@ -4,10 +4,15 @@ Ask questions against an offline copy of Wikipedia and get answers with citation
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/readme/cli-doctor-ask.png" alt="infoforge doctor with every check passing, then infoforge ask answering a question with a citation and attribution"><br><sub><code>infoforge doctor</code> checks every link in the chain, then <code>infoforge ask</code> answers from the local archive with a citation and licence attribution.</sub></td>
-    <td width="50%"><img src="docs/screenshots/readme/cli-help.png" alt="infoforge --help listing the ask, search, serve, status, doctor, zim, config and zimify commands"><br><sub>The command set: ask, search, serve, status, doctor, zim, config and zimify.</sub></td>
+    <td width="68%"><img src="docs/screenshots/readme/page-desktop-dark.png" alt="The reader page in a dark theme: a question about sourdough, an answer that names two articles, and the matching passages below it"></td>
+    <td width="32%"><img src="docs/screenshots/readme/page-phone-light.png" alt="The same question and answer on a phone in a light theme"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/readme/cli-ask-and-refuse.png" alt="Terminal: infoforge ask answers one question with citations and exit code 0, and refuses a second one with exit code 6 because the articles do not contain the answer"></td>
   </tr>
 </table>
+
+<sub>The reader page and the command line, run against a small demo archive and a stand-in model. The second question in the terminal is refused: its answer is not in the articles.</sub>
 
 ## Why InfoForge
 
@@ -26,13 +31,13 @@ Ask questions against an offline copy of Wikipedia and get answers with citation
 
 **Useful without a model.** When the model is away or busy, you still get the passages from the articles that match your question, marked as such.
 
-**A page to read in.** `infoforge web` serves a small page for phone and desktop: ask, see the passages, open the article. It answers on your own machine only, unless you say otherwise.
+**A page to read in.** `infoforge web` serves a small page for phone and desktop: ask, see the passages, open the article. It answers on your own machine only, unless you say otherwise, and then you can name who may use it ([the reader page](docs/guide.md#the-reader-page)).
 
 **Additionally:**
 - Search only, without a model: `infoforge search`; one whole article: `infoforge read "Emu War"` ([CLI](docs/guide.md#the-cli))
 - Every source carries the date of the archive, and an answer about "now" says it is a snapshot
 - Health check for every link in the chain: `infoforge doctor`, and a one-line `infoforge health` for a timer that can restart a dead library by itself
-- Keep the archive current: `infoforge zim update --go` downloads the newest dump, verifies it, switches over, and puts the old one back if the new one does not answer ([updating](docs/guide.md#keeping-the-library-current))
+- Keep the archive current: `infoforge zim update --go` downloads the newest dump, verifies it, switches over, and puts the old one back if the new one does not answer; a damaged archive is fetched again with `--repair` ([updating](docs/guide.md#keeping-the-library-current))
 - Keys by name, never shown: `infoforge keys` ([keys](docs/guide.md#keys))
 - Stable JSON output and exit codes for scripts ([exit codes](docs/guide.md#exit-codes))
 - MCP server for any MCP client ([MCP server](docs/guide.md#mcp-server))
