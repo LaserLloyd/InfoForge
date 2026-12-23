@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/). Exit codes and the
 `reason` strings of `ask --json` are a stable contract and have not changed
 since 2.0.0.
 
+## [2.6.0] - 2026-12-24
+
+### Added
+- `ask --priority 1|2|3` and the config key `priority`, for a StudioForge server that several
+  programs share. Left alone, a question on the reader page or in a terminal goes ahead (1) and
+  one from an agent, MCP or a script comes after it (2). Every question used to be sent as
+  background work (3).
+
 ## [2.5.0] - 2026-12-23
 
 ### Added

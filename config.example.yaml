@@ -29,9 +29,12 @@ api_key: ""
 # api_key_file: "~/.config/keys/models.env#MODEL_SERVER_KEY"
 
 # Set true only when base_url points at a StudioForge server.  It adds
-# "priority": 3 to chat bodies — a StudioForge-specific scheduling hint that
+# "priority" to chat bodies — a StudioForge-specific scheduling hint that
 # other OpenAI-compatible servers reject or ignore, so it stays off by default.
 studioforge: false
+# 1 = a person is waiting, 2 = automated work somebody waits for, 3 = background.
+# 0 = by caller: 1 for the reader page and a terminal, 2 for agents, MCP and scripts.
+priority: 0
 
 # Tried in order when the primary cannot answer: away, an error, a refused key or
 # model name. "The sources do not say" is NOT a fallback trigger — that is an answer.

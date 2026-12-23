@@ -221,7 +221,7 @@ def test_config_show_text_and_json(config_file, capsys):
     assert "model_id" in out and "[file]" in out and "[default]" in out
     assert cli.main(["config", "show", "--json"]) == EXIT_OK
     payload = json.loads(capsys.readouterr().out)
-    assert len(payload["settings"]) == 26 and payload["schema_version"] == 1
+    assert len(payload["settings"]) == 27 and payload["schema_version"] == 1
 
 
 def test_config_show_with_env_only_names_no_file(monkeypatch, capsys):
@@ -428,7 +428,7 @@ def test_version_string_is_the_package_version(capsys):
     with pytest.raises(SystemExit):
         cli.main(["--version"])
     assert f"infoforge {__version__}" in capsys.readouterr().out
-    assert __version__ == "2.5.0"
+    assert __version__ == "2.6.0"
 
 
 def test_answer_module_is_the_one_the_api_calls():

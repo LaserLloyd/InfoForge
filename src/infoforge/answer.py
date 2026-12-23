@@ -42,6 +42,10 @@ from .retrieve import Source
 # repetitive source text, and this is extraction, not creative writing.
 TEMPERATURE = 0.3
 
+# StudioForge's scheduling tiers, when the config leaves `priority` at 0.
+PRIORITY_PERSON = 1       # somebody is looking at the page or the terminal
+PRIORITY_PROGRAM = 2      # an agent, MCP or a script whose user waits for the result
+
 # HTTP statuses that say "not now".  Everything else in the 4xx range is about
 # this endpoint's model id or key: the next endpoint is asked, and the refusal is
 # the error that is reported when none of them answers.
@@ -424,10 +428,12 @@ def chat_body(cfg: Config, endpoint: Endpoint, prompt: str) -> dict:
         "max_tokens": cfg.max_tokens,
     }
     if cfg.studioforge:
-        # StudioForge-only scheduling hint (higher = ahead of background work).
-        # Other OpenAI-compatible servers reject or ignore unknown body keys,
-        # so it is sent only when the config says the server is StudioForge.
-        body["priority"] = 3
+        # StudioForge-only scheduling hint (lower = more urgent: 1 a person is
+        # waiting, 2 work somebody waits for, 3 background).  Other
+        # OpenAI-compatible servers reject or ignore unknown body keys, so it is
+        # sent only when the config says the server is StudioForge.  The reader
+        # page and a terminal set 1 themselves; every other caller is a program.
+        body["priority"] = cfg.priority or PRIORITY_PROGRAM
     return body
 
 

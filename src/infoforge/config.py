@@ -114,6 +114,7 @@ class Config:
     api_key: str = ""
     api_key_file: str = ""
     studioforge: bool = False
+    priority: int = 0         # 0 = by caller, see answer.chat_body
     fallbacks: tuple[Endpoint, ...] = ()
     kiwix_bind: str = "127.0.0.1"
     kiwix_port: int = 8090
@@ -475,6 +476,7 @@ def load(explicit: str | os.PathLike[str] | None = None,
         api_key=api_key,
         api_key_file=api_key_file,
         studioforge=scalar("studioforge"),
+        priority=scalar("priority"),
         fallbacks=_parse_fallbacks(values["fallbacks"][0], values["fallbacks"][2], api_key,
                                    base_url),
         kiwix_bind=kiwix_bind,

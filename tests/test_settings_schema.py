@@ -19,6 +19,7 @@ ENV_SAMPLES = {
     "base_url": ("http://127.0.0.1:19999/v1", "http://127.0.0.1:19999/v1"),
     "api_key": ("sk-env", "sk-env"),
     "studioforge": ("true", True),
+    "priority": ("2", 2),
     "fallbacks": ('[{"model_id": "m2", "base_url": "http://127.0.0.1:11235/v1"}]', None),
     "kiwix_bind": ("10.0.0.5", "10.0.0.5"),
     "kiwix_port": ("19090", 19090),
@@ -52,7 +53,7 @@ def load(tmp_path, text=MINIMAL, **kwargs):
 
 def test_schema_covers_every_key_and_every_config_field():
     keys = [s.key for s in schema.SETTINGS]
-    assert len(keys) == len(set(keys)) == 26
+    assert len(keys) == len(set(keys)) == 27
     fields = {f.name for f in dataclasses.fields(Config)} - {"path", "sources"}
     assert fields == set(keys)
 
@@ -162,7 +163,7 @@ def test_config_show_redacts_secrets_and_reports_sources(tmp_path):
     assert rows["zims"]["value"][0]["license"] == "CC BY-SA 4.0"
     assert rows["kiwix_url"]["source"] == "derived"
     assert rows["max_articles"]["env"] == "INFOFORGE_MAX_ARTICLES"
-    assert len(rows) == 26
+    assert len(rows) == 27
 
 
 def test_json_schema_describes_every_key(tmp_path):

@@ -246,11 +246,19 @@ def test_priority_field_is_absent_by_default(cfg):
     assert "priority" not in session.bodies[0]
 
 
-def test_priority_3_only_when_studioforge_is_true(cfg):
-    sf = replace(cfg, studioforge=True)
+def test_priority_only_when_studioforge_is_true(cfg):
+    # No caller said who asks: a program, so 2.  Lower is more urgent.
     session = ChainSession(reply("ok"))
-    answer_mod.answer_question(sf, "q", SOURCES, session=session)
-    assert session.bodies[0]["priority"] == 3
+    answer_mod.answer_question(replace(cfg, studioforge=True), "q", SOURCES, session=session)
+    assert session.bodies[0]["priority"] == 2
+
+
+@pytest.mark.parametrize("tier", [1, 2, 3])
+def test_a_configured_priority_is_sent_to_every_endpoint(cfg, tier):
+    session = ChainSession(requests.exceptions.ConnectionError("x"), reply("ok"))
+    answer_mod.answer_question(replace(cfg, studioforge=True, priority=tier), "q", SOURCES,
+                               session=session)
+    assert [b["priority"] for b in session.bodies] == [tier, tier]
 
 
 def test_body_carries_the_endpoint_model_not_the_primary(cfg):

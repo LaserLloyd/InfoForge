@@ -38,6 +38,7 @@ import requests
 from urllib3.exceptions import HTTPError
 
 from . import __version__, api, corpus, keys, kiwix
+from .answer import PRIORITY_PERSON
 from .config import Config, redact_url
 from .config import load as load_config
 from .errors import InfoForgeError, error_info
@@ -156,7 +157,8 @@ class Library:
         if not self.asks.acquire(blocking=False):
             return 429, {"ok": False, "reason": "busy", "sources": []}
         try:
-            cfg = replace(self.cfg, hold_wait_s=min(self.cfg.hold_wait_s, MAX_HOLD_S),
+            cfg = replace(self.cfg, priority=self.cfg.priority or PRIORITY_PERSON,
+                          hold_wait_s=min(self.cfg.hold_wait_s, MAX_HOLD_S),
                           total_timeout_s=min(self.cfg.answer_limit_s, MAX_ANSWER_S))
             out = api.ask(question, cfg=cfg, ensure=False)
         finally:

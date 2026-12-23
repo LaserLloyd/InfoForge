@@ -88,14 +88,21 @@ def _print_sources(sources: list[dict], stream=None) -> None:
 
 # ---------------------------------------------------------------------- ask
 
+def _at_a_terminal() -> bool:
+    """A person typed this: agents and scripts run it without a terminal."""
+    return all(s is not None and not s.closed and s.isatty() for s in (sys.stdin, sys.stderr))
+
+
 def cmd_ask(args) -> int:
     question = " ".join(args.question).strip()
-    cfg = None
-    if args.max_wait is not None:
-        try:
-            cfg = replace(load_config(args.config), hold_wait_s=max(0, args.max_wait))
-        except InfoForgeError:
-            pass   # api.ask reports the same problem in the shape the caller expects
+    try:
+        cfg = api.load_cfg(args.config)
+        cfg = replace(cfg, priority=args.priority or cfg.priority or (
+            answer_mod.PRIORITY_PERSON if _at_a_terminal() else answer_mod.PRIORITY_PROGRAM))
+        if args.max_wait is not None:
+            cfg = replace(cfg, hold_wait_s=max(0, args.max_wait))
+    except InfoForgeError:
+        cfg = None     # api.ask reports the same problem in the shape the caller expects
     result = api.ask(question, strict=not args.allow_uncited,
                      max_articles=args.max_articles, config=args.config, cfg=cfg,
                      notify=None if args.json else note)
@@ -540,6 +547,7 @@ def cmd_zimify(args) -> int:
 #: Flags each question-taking subcommand knows: name -> number of values it takes.
 _QUERY_FLAGS: dict[str, dict[str, int]] = {
     "ask": {"--json": 0, "--strict": 0, "--allow-uncited": 0, "--max-wait": 1,
+            "--priority": 1,
             "--max-articles": 1, "-h": 0, "--help": 0},
     "search": {"--json": 0, "--text": 0, "--no-ensure": 0, "--max-articles": 1,
                "-h": 0, "--help": 0},
@@ -631,6 +639,10 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--max-wait", type=int, metavar="SECONDS",
                      help="longest wait for a busy model before giving up "
                           "(default: hold_wait_s, 300)")
+    ask.add_argument("--priority", type=int, choices=(1, 2, 3),
+                     help="how urgent this is for a StudioForge server: 1 a person is waiting, "
+                          "2 automated work somebody waits for, 3 background (default: the "
+                          "config's priority, else 1 in a terminal and 2 otherwise)")
     ask.add_argument("--max-articles", type=int, metavar="N",
                      help="override max_articles from the config")
     ask.set_defaults(func=cmd_ask)

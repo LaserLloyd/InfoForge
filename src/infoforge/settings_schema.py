@@ -10,7 +10,8 @@ Everything that needs to know "what settings exist" is generated from
   checked against it (``scripts/gen_docs.py`` + a drift test).
 
 Precedence for a key, highest first: CLI flag > ``INFOFORGE_<KEY>`` environment
-variable > config file > default.  Only ``max_articles`` has a CLI flag today.
+variable > config file > default.  ``max_articles``, ``hold_wait_s`` (--max-wait)
+and ``priority`` have a CLI flag.
 
 Add a key by adding one :class:`Setting` here; there is nowhere else to
 register it.
@@ -82,6 +83,11 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("studioforge", "boolean", False, "Set true when base_url is a StudioForge server: "
             "chat bodies then carry its scheduling `priority` field and client header.",
             "advanced", "llm"),
+    Setting("priority", "integer", 0, "How urgent a question is for StudioForge (sent only with "
+            "`studioforge: true`): 1 = a person is waiting, 2 = automated work somebody waits "
+            "for, 3 = background. 0 = by caller: 1 for the reader page and for `ask` typed in a "
+            "terminal, 2 for everything else (agents, MCP, scripts). CLI: --priority.",
+            "advanced", "llm", minimum=0, maximum=3),
     Setting("fallbacks", "list", [], "Endpoints `{model_id, base_url, api_key}` tried in order "
             "when the primary cannot answer (away, an error, a refused key or model name). An omitted api_key "
             "inherits the primary's when it is the same server. Via the environment this is a JSON list.",

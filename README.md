@@ -79,7 +79,7 @@ You should see an answer followed by a list of cited articles and a licence line
 | [How it works](docs/overview.md) | The pipeline and why there is no vector store |
 | [CLI reference](docs/reference/cli.md), [config](docs/reference/config.md), [errors](docs/reference/errors.md), [MCP tools](docs/reference/mcp.md) | Generated from the code |
 | [Containers](docs/deploy/docker.md) | Running InfoForge in Docker |
-| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.5.0 |
+| [Security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md), [changelog](CHANGELOG.md) | Current version 2.6.0 |
 
 ## How it compares
 
@@ -103,6 +103,7 @@ MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; 
 
 ## Recent updates
 
+- **2026-12-24 (2.6.0):** On a StudioForge server that other programs share, a question you ask on the reader page or in a terminal now goes ahead of background work. Questions from agents and scripts come right after, and `--priority` lets you choose.
 - **2026-12-23 (2.5.0):** When the first model refuses your key or model name, the next one you configured is asked. A missing or damaged archive can be downloaded again with one command, and a short question such as "What is a novel?" now finds its article.
 
 Older changes are in [CHANGELOG.md](CHANGELOG.md).
