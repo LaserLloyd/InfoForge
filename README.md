@@ -109,6 +109,7 @@ MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; 
 
 ## Recent updates
 
+- **2026-12-24:** In the reader page's Settings, each switch now shows a tick when it is on and a cross when it is off, so you can read its state without relying on colour.
 - **2026-12-24:** The reader page has one Settings window: the theme, whether an answer is written, and the state of the library and the model with a Check now button. While an answer is being written the page says how long it has taken and offers Stop, and a written answer can be copied with its sources. Going back from an article shows the results at once and the same answer finishes, instead of asking the model again.
 - **2026-12-24 (2.6.0):** On a StudioForge server that other programs share, a question you ask on the reader page or in a terminal now goes ahead of background work. Questions from agents and scripts come right after, and `--priority` lets you choose.
 - **2026-12-23 (2.5.0):** When the first model refuses your key or model name, the next one you configured is asked. A missing or damaged archive can be downloaded again with one command, and a short question such as "What is a novel?" now finds its article.
