@@ -16,20 +16,26 @@
 <body>
 <header class="top">
   <a class="brand" href="/">InfoForge</a>
-  <span class="top__archive" id="archive"></span>
+  <a class="ui-btn ui-btn--ghost top__new" href="/" id="new">New question</a>
+  <button class="ui-btn ui-btn--ghost" type="button" id="open-settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Settings</button>
 </header>
 
 <main>
   <form id="form" role="search" action="/" method="get">
-    <label class="ask__label" for="q" id="lead">What do you want to know?</label>
+    <label class="ask__label" for="q">What do you want to know?</label>
+    <p class="ask__lead" id="archive">&nbsp;</p>
     <div class="ask">
-      <input class="ui-input ask__input" id="q" name="q" type="search" maxlength="500" autocomplete="off" enterkeyhint="search" placeholder="Why is the sky blue?" required>
+      <input class="ui-input ask__input" id="q" name="q" type="search" maxlength="500" autocomplete="off" enterkeyhint="search" placeholder="Why is the sky blue?" aria-describedby="archive" required>
       <button class="ui-btn ui-btn--primary ask__go" type="submit">Ask</button>
     </div>
-    <label class="ask__mode"><input type="checkbox" id="write" checked> Write an answer from the articles</label>
+    <label class="ui-check ask__mode"><input type="checkbox" role="switch" class="ui-switch" id="write" data-write checked> Write an answer from the articles</label>
   </form>
+  <div class="ui-callout ui-callout--danger" id="library-down" hidden>
+    <p>The library is not answering, so nothing can be searched right now.</p>
+    <button class="ui-btn" type="button" id="see-library">See what is wrong</button>
+  </div>
 
-  <p class="visually-hidden" id="live" role="status"></p>
+  <p class="ui-visually-hidden" id="live" role="status"></p>
   <section id="answer" aria-label="Answer" hidden></section>
   <section id="passages" aria-labelledby="passages-title" hidden>
     <h2 id="passages-title">In the articles</h2>
@@ -38,18 +44,38 @@
   </section>
 </main>
 
-<footer>
-  <button class="ui-btn ui-btn--ghost" type="button" id="open-status">Library status</button>
-  <label class="theme">Theme <select class="ui-select" data-ui-theme-picker aria-label="Theme"></select></label>
-</footer>
-
-<dialog class="ui-dialog" id="status" aria-labelledby="status-title">
-  <h2 class="ui-dialog__title" id="status-title">Library status</h2>
-  <div class="ui-dialog__body" id="status-body"></div>
-  <div class="ui-dialog__actions">
-    <button class="ui-btn" type="button" id="check">Check now</button>
-    <form method="dialog"><button class="ui-btn ui-btn--primary">Close</button></form>
+<dialog class="ui-dialog ui-dialog--wide" id="settings" aria-labelledby="settings-title">
+  <div class="ui-dialog__header">
+    <h2 class="ui-dialog__title" id="settings-title">Settings</h2>
+    <button class="ui-dialog__close" type="button" id="close-settings" aria-label="Close settings"></button>
   </div>
+  <section aria-labelledby="set-page">
+    <h3 id="set-page">This browser</h3>
+    <div class="ui-settings">
+      <div class="ui-setting">
+        <div class="ui-setting__text">
+          <div class="ui-setting__label"><label for="theme">Theme</label> <span class="saved" role="status" data-saved="theme"></span></div>
+          <p class="ui-setting__desc" id="theme-desc">Match system follows the light or dark setting of this device.</p>
+        </div>
+        <div class="ui-setting__control"><select class="ui-select" id="theme" data-ui-theme-picker aria-describedby="theme-desc"></select></div>
+      </div>
+      <div class="ui-setting">
+        <div class="ui-setting__text">
+          <div class="ui-setting__label"><label for="write-default">Write an answer from the articles</label> <span class="saved" role="status" data-saved="write"></span></div>
+          <p class="ui-setting__desc" id="write-desc">A model reads the passages and writes a short answer that names them. When off, you see the passages only, which is faster.</p>
+        </div>
+        <div class="ui-setting__control"><input type="checkbox" role="switch" class="ui-switch" id="write-default" data-write aria-describedby="write-desc" checked></div>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="set-library">
+    <div class="group__head">
+      <h3 id="set-library">Library and model</h3>
+      <button class="ui-btn" type="button" id="check">Check now</button>
+    </div>
+    <div class="ui-settings" id="status-body" aria-live="polite"></div>
+    <p class="fine">This page only shows these. The archives, the model and its key are set on the computer that runs InfoForge<span id="version"></span>.</p>
+  </section>
 </dialog>
 </body>
 </html>

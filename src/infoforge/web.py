@@ -29,6 +29,7 @@ import re
 import socket
 import threading
 import urllib.parse
+from concurrent.futures import Future
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -111,6 +112,8 @@ class Library:
         self._stamp = self._read_stamp()
         self.hosts = allowed_hosts(cfg)
         self.asks = threading.BoundedSemaphore(MAX_ASKS)
+        self._writing: dict[str, Future] = {}       # question -> its answer, only while it is written
+        self._writing_lock = threading.Lock()
         self.lookups = threading.BoundedSemaphore(MAX_LOOKUPS)
 
     def _read_stamp(self) -> tuple:
@@ -154,15 +157,34 @@ class Library:
                 "attribution": api.attribution_for(self.cfg, rows)}
 
     def ask(self, question: str) -> tuple[int, dict]:
-        if not self.asks.acquire(blocking=False):
-            return 429, {"ok": False, "reason": "busy", "sources": []}
+        """The written answer.  A question whose answer is being written right now (its reader
+        opened an article and came back, or stopped waiting) gets that one, not a second."""
+        with self._writing_lock:
+            coming = self._writing.get(question)
+            if coming is None:
+                if not self.asks.acquire(blocking=False):
+                    return 429, {"ok": False, "reason": "busy", "sources": []}
+                mine = self._writing[question] = Future()
+        if coming is not None:
+            return coming.result()
         try:
-            cfg = replace(self.cfg, priority=self.cfg.priority or PRIORITY_PERSON,
-                          hold_wait_s=min(self.cfg.hold_wait_s, MAX_HOLD_S),
-                          total_timeout_s=min(self.cfg.answer_limit_s, MAX_ANSWER_S))
-            out = api.ask(question, cfg=cfg, ensure=False)
+            out = self._ask(question)
+        except BaseException as exc:
+            mine.set_exception(exc)
+            raise
+        else:
+            mine.set_result(out)
+            return out
         finally:
-            self.asks.release()
+            with self._writing_lock:
+                del self._writing[question]
+                self.asks.release()
+
+    def _ask(self, question: str) -> tuple[int, dict]:
+        cfg = replace(self.cfg, priority=self.cfg.priority or PRIORITY_PERSON,
+                      hold_wait_s=min(self.cfg.hold_wait_s, MAX_HOLD_S),
+                      total_timeout_s=min(self.cfg.answer_limit_s, MAX_ANSWER_S))
+        out = api.ask(question, cfg=cfg, ensure=False)
         out["sources"] = self._sources(out.get("sources", []))
         if out.get("error"):
             out["error"] = _public_error(out["error"])
@@ -350,6 +372,9 @@ class Handler(BaseHTTPRequestHandler):
         if book not in known or any(p in ("", ".", "..") for p in parts):
             return self._refuse(404, "there is no such article")
         target = f"{cfg.kiwix_url}/content/{kiwix.quote_book(book)}/{'/'.join(parts)}"
+        # The question whose results led here: for the way back only, never sent on.
+        question = urllib.parse.parse_qs(url.query).get("q", [""])[0].strip()[:MAX_QUESTION]
+        back = f"?q={urllib.parse.quote(question, safe='')}" if question else ""
         try:
             with requests.get(target, timeout=kiwix.FETCH_TIMEOUT_S, allow_redirects=False,
                               stream=True) as resp:
@@ -359,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
                     path = reader_path(cfg, path) if path.startswith("/content/") else None
                     if not path or path == url.path:
                         return self._refuse(404, "there is no such article")
-                    return self._send(302, b"", "text/plain", extra={"Location": path})
+                    return self._send(302, b"", "text/plain", extra={"Location": path + back})
                 if resp.status_code != 200:
                     return self._refuse(404, "there is no such article")
                 body = resp.raw.read(MAX_ARTICLE + 1, decode_content=True)
@@ -372,7 +397,7 @@ class Handler(BaseHTTPRequestHandler):
         if not kind.startswith(_PASSED_TYPES):
             return self._refuse(404, "this kind of file is not shown here")
         if kind == "text/html":
-            body = _with_bar(body)
+            body = _with_bar(body, back)
             ctype = "text/html; charset=utf-8" if "charset" not in ctype.lower() else ctype
         self._send(200, body, ctype, policy=_ARTICLE_POLICY, cache="private, max-age=600")
 
@@ -381,15 +406,17 @@ _BODY_TAG = re.compile(rb"<body\b[^>]*>", re.I)
 _BAR = (
     '<div style="position:sticky;top:0;z-index:99;display:flex;align-items:center;gap:12px;'
     "padding:0 16px;min-height:48px;background:#fff;color:#202122;border-bottom:1px solid "
-    '#c8ccd1;font:15px system-ui,sans-serif"><a href="/" style="color:#2a4b8d;'
-    'text-decoration:none;font-weight:600;padding:12px 0">{home}</a>'
+    '#c8ccd1;font:15px system-ui,sans-serif"><a href="{href}" style="color:#2a4b8d;'
+    'text-decoration:none;font-weight:600;padding:12px 0">{label}</a>'
     '<span style="color:#54595d">{note}</span></div>'
 )
 
 
-def _with_bar(page: bytes) -> bytes:
-    """Add the way back to the search page at the top of an article."""
-    bar = _BAR.format(home=html.escape("‹ New question"),
+def _with_bar(page: bytes, back: str = "") -> bytes:
+    """Add the way back at the top of an article: to the results it was opened from
+    (``back`` is their query string), else to an empty page."""
+    label = "‹ Back to the results" if back else "‹ New question"
+    bar = _BAR.format(href=html.escape("/" + back), label=html.escape(label),
                       note=html.escape("Offline copy")).encode()
     match = _BODY_TAG.search(page)
     return page[:match.end()] + bar + page[match.end():] if match else bar + page

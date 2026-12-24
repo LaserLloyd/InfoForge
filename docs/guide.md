@@ -315,6 +315,13 @@ a proxy that signs people in in front of it and add the proxy's name to
 `web_hosts`; requests for any other host name are refused. Articles are shown with
 scripts switched off. `deploy/install.sh --with-web` keeps it running.
 
+**Settings** at the top holds the theme, whether an answer is written or only the passages
+are shown, and the state of the library and the model; **Check now** tests both. The first
+two are remembered in the browser. The last eight results stay in the open tab, so that Back
+from an article shows them without asking the model again; closing the tab removes them. If the
+answer was still being written when you opened the article, Back picks it up; one that was finished
+in the meantime is written again, and so is one you go back to from an article in a new tab.
+
 With Tailscale Serve as the proxy you can also name the people who may read:
 
 ```yaml

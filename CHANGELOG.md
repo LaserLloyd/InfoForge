@@ -5,6 +5,36 @@ versions follow [Semantic Versioning](https://semver.org/). Exit codes and the
 `reason` strings of `ask --json` are a stable contract and have not changed
 since 2.0.0.
 
+## [Unreleased]
+
+### Added
+- The reader page has one Settings window: the theme, whether an answer is written, and the state of
+  the library and the model with **Check now**. It replaces the footer with the theme list and the
+  separate "Library status" window.
+- While an answer is being written the page says how long it has taken and offers **Stop**. A written
+  answer has **Copy answer**, which adds the articles and their date. What fails offers **Try again**.
+- `/read/…?q=<question>`: the bar over an article leads back to the results it was opened from. The
+  question is used for that link only; it is neither logged nor sent to kiwix-serve.
+
+### Changed
+- Going back from an article shows the results at once. The page used to ask the model the same
+  question again. The last eight results are kept in the tab (`sessionStorage`) and go when it is
+  closed; reloading the page asks afresh.
+- A question whose answer is being written right now is not sent to the model a second time: pressing
+  Enter twice, switching the answer off and on, or opening an article and coming back picks up the one
+  that is on its way. If it was finished while the article was open, it is written again, because
+  nothing is kept on the server once an answer is sent. "Back to the results" in an article that was
+  opened in a new tab asks again too: results belong to the tab they were shown in.
+- The article names in square brackets inside an answer are links.
+- "Write an answer from the articles" acts at once on the question on screen, in both directions.
+- When two answers are already being written, the page waits for a place, for up to a minute, before
+  it says so.
+- A library that is not answering is reported on the first screen, before a question is typed. A
+  failed search shows what InfoForge reported in a fold-out, with the way to fix it.
+
+### Fixed
+- The status no longer says "Set in not set" for a key that comes from nowhere.
+
 ## [2.6.0] - 2026-12-24
 
 ### Added

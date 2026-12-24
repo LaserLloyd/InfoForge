@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import threading
+import urllib.parse
 from dataclasses import replace
+from importlib import resources
 
 import pytest
 
@@ -136,6 +139,47 @@ def test_an_uncited_answer_is_withheld(site, monkeypatch):
     assert status == 200 and b"made up" not in body
 
 
+def test_an_answer_that_is_being_written_is_shared_not_asked_for_twice(site, monkeypatch):
+    """A reader who opens an article and comes back, or presses Enter twice, asks the same again."""
+    started, go, asked = threading.Event(), threading.Event(), []
+
+    def slow(question, **kw):
+        asked.append(question)
+        started.set()
+        assert go.wait(10)
+        return {"ok": True, "reason": "answered", "answer": f"answer {len(asked)}", "sources": []}
+    monkeypatch.setattr(web.api, "ask", slow)
+    out = []
+
+    def ask(question="why"):
+        out.append(site("POST", "/api/ask", json.dumps({"question": question}), **JSON))
+    readers = [threading.Thread(target=ask) for _ in range(web.MAX_ASKS + 2)]
+    readers[0].start()
+    assert started.wait(10)
+    for reader in readers[1:]:
+        reader.start()
+    ask_other = threading.Thread(target=ask, args=("another",))     # they hold one place, not all
+    ask_other.start()
+    while len(asked) < 2:
+        threading.Event().wait(0.01)
+    go.set()
+    for thread in [*readers, ask_other]:
+        thread.join(10)
+    assert asked == ["why", "another"] and [status for status, _, _ in out] == [200] * len(out)
+    ask()                                                           # a finished one is not kept
+    assert asked == ["why", "another", "why"] and not site.library._writing
+
+
+def test_an_answer_that_fails_gives_its_place_back(site, monkeypatch):
+    def broken(question, **kw):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(web.api, "ask", broken)
+    for _ in range(web.MAX_ASKS + 1):
+        with pytest.raises(RuntimeError):
+            site.library.ask("why")
+    assert not site.library._writing
+
+
 def test_status_shows_keys_by_name_only(site):
     body = site("GET", "/api/status")[2].decode()
     data = json.loads(body)
@@ -147,3 +191,84 @@ def test_status_shows_keys_by_name_only(site):
 def test_questions_are_not_logged(site, tmp_path, capfd):
     site("GET", "/api/search?q=private+thing")
     assert "private" not in capfd.readouterr().err
+
+
+# ------------------------------------------------------------------ the way back
+
+def test_an_article_leads_back_to_the_results_it_was_opened_from(site):
+    page = site("GET", "/read/wikipedia_en_all_nopic/Emu_War?q=What+was+it%3F")[2].decode()
+    assert '<a href="/?q=What%20was%20it%3F"' in page and "Back to the results" in page
+    assert "New question" not in page
+    status, headers, _ = site("GET", "/read/wikipedia_en_all_nopic/Emu_war?q=emu+war")
+    assert status == 302
+    assert headers["Location"] == "/read/wikipedia_en_all_nopic/Emu_War?q=emu%20war"
+    assert not any("q=" in path for path in site.server.requests)      # kiwix never sees it
+
+
+@pytest.mark.parametrize("question", ['"><script>alert(1)</script>', "'\"&<", "\U0001f986 é"])
+def test_the_question_cannot_write_markup_into_an_article(site, question):
+    quoted = urllib.parse.quote(question)
+    page = site("GET", f"/read/wikipedia_en_all_nopic/Emu_War?q={quoted}")[2].decode()
+    bar = page[page.index("position:sticky"):page.index("Offline copy")]
+    assert f'href="/?q={urllib.parse.quote(question, safe="")}"' in bar
+    assert "<script" not in bar
+
+
+def test_the_question_in_the_way_back_has_a_limit(site):
+    page = site("GET", f"/read/wikipedia_en_all_nopic/Emu_War?q={'a' * 3000}")[2].decode()
+    assert "a" * web.MAX_QUESTION in page and "a" * (web.MAX_QUESTION + 1) not in page
+
+
+# ------------------------------------------------------------------ the page's own files
+
+def _file(name):
+    return resources.files("infoforge").joinpath("webpage", name).read_text("utf-8")
+
+
+def test_every_part_the_script_looks_up_is_on_the_page():
+    ids = re.findall(r'\sid="([\w-]+)"', _file("index.html"))
+    assert len(ids) == len(set(ids))
+    wanted = set(re.findall(r"\$\('([\w-]+)'\)", _file("app.js")))
+    assert wanted and wanted <= set(ids), sorted(wanted - set(ids))
+
+
+def test_the_script_never_writes_markup():
+    """Questions, answers and passages are other people's text: text nodes only."""
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(",
+                         _file("app.js"))
+
+
+def test_a_question_on_its_way_is_not_sent_again():
+    script = _file("app.js")
+    submit = script[script.index("$('form').addEventListener"):script.index("$('new')")]
+    guard = "if (shown?.question === question && (running || !shown.found)) return;"
+    assert submit.index(guard) < submit.index("run(question);")
+    switch = script[script.index("switches.forEach(s => s.addEventListener"):script.index("function saved")]
+    assert "else if (running) shown.wait();" in switch and "abort" not in switch and "halt" not in switch
+
+
+def test_kept_results_are_checked_before_they_are_shown():
+    script = _file("app.js")
+    assert "rows.filter(isKept)" in script and script.count("sessionStorage.getItem") == 1
+
+
+def test_the_focus_moves_on_when_the_pressed_button_goes():
+    script = _file("app.js")
+    box = script[script.index("function showBox"):script.index("// Bold the question")]
+    assert box.index("box.contains(document.activeElement)") < box.index("box.replaceChildren")
+    assert ".focus(" in box
+
+
+def test_colours_come_from_the_theme_only():
+    css = _file("app.css")
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\s*[;,)]|\b(?:rgb|hsl|oklch)a?\(", css)
+    themed = _file("ui-theme/ui-theme.css")
+    used = {v for v in re.findall(r"var\((--[\w-]+)\)", css)}
+    assert not [v for v in used if f"{v}:" not in themed]
+
+
+def test_the_settings_window_holds_what_the_footer_held():
+    page = _file("index.html")
+    window = page[page.index('id="settings"'):]
+    assert "data-ui-theme-picker" in window and 'id="check"' in window
+    assert page.count("data-write") == 2       # beside the question and in the settings
