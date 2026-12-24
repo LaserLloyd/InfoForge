@@ -202,7 +202,7 @@ OK_MARKER = re.compile(r"(?:#|//|--|::)\s*scrub-ok\b"
 # This project's own public coordinates (GitHub repo and GHCR image). The org
 # name is published on purpose; a maintainer's local rules that list it as a
 # private identifier must not trip over these exact references.
-PUBLIC_REF = re.compile(r"(?:ghcr\.io|github\.com)/laserlloyd/infoforge\b", re.IGNORECASE)  # scrub-ok: the public org name, matched only to exempt it
+PUBLIC_REF = re.compile(r"(?:ghcr\.io|github\.com)/laserlloyd/(?:infoforge|themeforge)\b", re.IGNORECASE)  # scrub-ok: the public org name, matched only to exempt it
 
 #: The `why` string load_local_rules attaches to every local rule.
 LOCAL_RULE_WHY = "a local private identifier"
