@@ -55,14 +55,27 @@ MAX_CONNECTIONS = 64
 MAX_ARTICLE = 40_000_000
 
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+_THEME_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+                ".svg": "image/svg+xml"}
+
+
+def _theme_files() -> dict[str, tuple[str, str]]:
+    """Every script and stylesheet of the shared copy in webpage/ui-theme, whatever it holds: a
+    refresh may bring another file, and only the page has to name it."""
+    copy = resources.files("infoforge").joinpath("webpage", "ui-theme")
+    names = [f.name for f in copy.iterdir() if f.is_file()]
+    parts = copy.joinpath("parts")
+    names += [f"parts/{f.name}" for f in parts.iterdir()] if parts.is_dir() else []
+    return {f"/ui-theme/{name}": (f"ui-theme/{name}", _THEME_TYPES[suffix])
+            for name in names if (suffix := name[name.rfind("."):]) in _THEME_TYPES}
+
+
 _STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
-    "/ui-theme/ui-theme.js": ("ui-theme/ui-theme.js", "text/javascript; charset=utf-8"),
-    **{f"/ui-theme/{n}.css": (f"ui-theme/{n}.css", "text/css; charset=utf-8")
-       for n in ("ui-theme-base", "ui-components", "ui-theme")},
+    **_theme_files(),
 }
 _PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data:; font-src 'self'; connect-src 'self'; "

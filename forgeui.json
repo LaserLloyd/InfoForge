@@ -1,0 +1,15 @@
+{
+  "dest": "src/infoforge/webpage/ui-theme",
+  "version": "2.2",
+  "adapters": [],
+  "files": ["ui-theme.js", "ui-theme-base.css", "ui-components.css", "ui-theme.css"],
+  "parts": [],
+  "test": ["uv run pytest -q"],
+  "settings": {
+    "themes": ["glacier", "midnight-gold", "forest", "purple", "slate", "paper", "daylight", "high-contrast", "high-contrast-light"],
+    "default": "auto",
+    "default_dark": "slate",
+    "default_light": "daylight",
+    "storage_key": "infoforge.theme"
+  }
+}

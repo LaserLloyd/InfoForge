@@ -9,6 +9,7 @@ import threading
 import urllib.parse
 from dataclasses import replace
 from importlib import resources
+from pathlib import Path
 
 import pytest
 
@@ -272,3 +273,24 @@ def test_the_settings_window_holds_what_the_footer_held():
     window = page[page.index('id="settings"'):]
     assert "data-ui-theme-picker" in window and 'id="check"' in window
     assert page.count("data-write") == 2       # beside the question and in the settings
+
+
+def test_every_file_the_page_names_is_served(site):
+    named = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(/[^"]+)"', _file("index.html"))
+    assert "/ui-theme/ui-theme.css" in named and "/ui-theme/ui-components.css" in named
+    for path in named:
+        status, headers, body = site("GET", path)
+        assert status == 200 and body, path
+    assert site("GET", "/ui-theme/files.json")[0] == 404       # the copy's own records are not
+    assert site("GET", "/ui-theme/../app.js")[0] == 404
+
+
+def test_the_page_starts_with_the_themes_the_copy_was_made_for():
+    """forgeui.json names the themes; a refresh checks that the new ThemeForge still has them."""
+    manifest = Path(__file__).parent.parent / "forgeui.json"
+    chosen = json.loads(manifest.read_text("utf-8"))["settings"]
+    head = _file("index.html")
+    said = {name: value for name, value in re.findall(r'data-([\w-]+)="([^"]+)"', head[:head.index("</head>")])}
+    assert said == {"themes": ",".join(chosen["themes"]), "default": chosen["default"],
+                    "default-dark": chosen["default_dark"], "default-light": chosen["default_light"],
+                    "storage-key": chosen["storage_key"]}

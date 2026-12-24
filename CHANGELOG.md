@@ -32,6 +32,10 @@ since 2.0.0.
 - A library that is not answering is reported on the first screen, before a question is typed. A
   failed search shows what InfoForge reported in a fold-out, with the way to fix it.
 
+- The switches show a tick when on and a cross when off (ThemeForge 2.2.0).
+- The copy of ThemeForge in the page is refreshed by ThemeForge's own command, which keeps a record of
+  every file and runs these tests first. [docs/UI.md](docs/UI.md) says how the page is built.
+
 ### Fixed
 - The status no longer says "Set in not set" for a key that comes from nowhere.
 

@@ -28,6 +28,9 @@ jobs:
       - name: Generated docs are current (docs/reference)
         run: uv run python scripts/gen_docs.py --check
 
+      - name: The copy of ThemeForge is whole and unedited; on main, from a release
+        run: python scripts/themeforge/check.py ${{ github.ref == 'refs/heads/main' && '--release' || '' }}
+
       - name: Privacy scanner self-test
         run: uv run python scripts/scrub_check.py --selftest
 
