@@ -1,0 +1,35 @@
+{
+  "themeforge": "2.2.0",
+  "parts": [
+    "core"
+  ],
+  "adapters": [],
+  "files": [
+    "VERSION",
+    "files.json",
+    "parts/core.md",
+    "parts/index.md",
+    "ui-components.css",
+    "ui-theme-base.css",
+    "ui-theme.css",
+    "ui-theme.js"
+  ],
+  "extra_files": [],
+  "settings": {
+    "themes": [
+      "glacier",
+      "midnight-gold",
+      "forest",
+      "purple",
+      "slate",
+      "paper",
+      "daylight",
+      "high-contrast",
+      "high-contrast-light"
+    ],
+    "default": "auto",
+    "default_dark": "slate",
+    "default_light": "daylight",
+    "storage_key": "infoforge.theme"
+  }
+}

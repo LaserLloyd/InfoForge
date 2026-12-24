@@ -97,6 +97,12 @@ Use Kiwix alone when you want to read and browse articles yourself; InfoForge is
 
 Use Perplexity when you are connected and need current information. Use Gemini Notebook, the Google service that notebooklm.google now leads to, when the sources are your own documents. InfoForge works offline, on whole archives such as Wikipedia on your own disk.
 
+<!-- themeforge:start -->
+## Interface
+
+The look, the controls and some of the scripts come from [ThemeForge](https://github.com/LaserLloyd/ThemeForge) and are committed here, so nothing has to be downloaded. How the interface works and how to change it: [docs/UI.md](docs/UI.md).
+<!-- themeforge:end -->
+
 ## License and contact
 
 MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; see [Content licensing](docs/guide.md#content-licensing). Security reports: [SECURITY.md](SECURITY.md). History: [CHANGELOG.md](CHANGELOG.md).

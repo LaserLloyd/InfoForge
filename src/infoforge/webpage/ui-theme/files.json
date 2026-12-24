@@ -1,0 +1,47 @@
+{
+  "name": "ThemeForge",
+  "version": "2.2.0",
+  "hash": "b26846baee3d",
+  "repo": "LaserLloyd/ThemeForge",
+  "parts": {
+    "core": {
+      "needs": [],
+      "use": "themes, buttons, fields, lists, dialogs, menus, toasts, settings"
+    },
+    "layers": {
+      "needs": [],
+      "use": "the phone's Back button, dragging and swiping for your own panels"
+    },
+    "windows": {
+      "needs": [
+        "layers"
+      ],
+      "use": "windows people keep open, docked beside the page or minimised to pills"
+    },
+    "viewer": {
+      "needs": [
+        "layers"
+      ],
+      "use": "full-screen pictures and videos with swipe, zoom and details"
+    }
+  },
+  "files": {
+    "VERSION": "cc1a794b2d21c2ceb09224a02ad5ca1e9f9014e944e3f73180b61426857491ac",
+    "parts/core.md": "349fa70466533d6a4ed670b7c17fbc3f44b1d5c404b2500a08b2e513f90ce6b6",
+    "parts/index.md": "a8ef98ce9c4efb100145079e479c00ffe354f8b6b543a781d19f3c9495568dc4",
+    "ui-components.css": "11b55f6b3b9900852c738f397dce93612fbc449e3ca6701366b137a54bbb306f",
+    "ui-theme-base.css": "90e99bac57d0c76f7f6eed0c07da45201a4054d11228b3e0c8ce1ea6ba9d988e",
+    "ui-theme.css": "c5f5ea2d0df7d61ac48619aedae1054b27df0a37eb0ffbd4323313a847ebf972",
+    "ui-theme.js": "1256135afbfb8fef8d483df4a4cefac38055026c2e67a7aee0af26cb6dfdc106"
+  },
+  "subset": {
+    "adapters": [],
+    "files": [
+      "ui-components.css",
+      "ui-theme-base.css",
+      "ui-theme.css",
+      "ui-theme.js"
+    ],
+    "parts": []
+  }
+}
