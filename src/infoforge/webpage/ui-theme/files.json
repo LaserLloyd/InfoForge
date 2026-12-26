@@ -1,7 +1,7 @@
 {
   "name": "ThemeForge",
-  "version": "2.2.0",
-  "hash": "b26846baee3d",
+  "version": "2.4.3",
+  "hash": "35ef618435b7",
   "repo": "LaserLloyd/ThemeForge",
   "parts": {
     "core": {
@@ -23,16 +23,120 @@
         "layers"
       ],
       "use": "full-screen pictures and videos with swipe, zoom and details"
+    },
+    "menus": {
+      "needs": [],
+      "use": "menus from a list, right-click menus, search and pick, a command palette, shortcuts"
+    },
+    "panes": {
+      "needs": [
+        "layers"
+      ],
+      "use": "a divider between two panes, dialogs and panels people can resize"
+    },
+    "lock": {
+      "needs": [],
+      "use": "a PIN or password page, locking after a time of quiet"
+    },
+    "lists": {
+      "needs": [
+        "layers"
+      ],
+      "use": "lists put in order by dragging, tables that sort and filter"
+    },
+    "picker": {
+      "needs": [
+        "layers",
+        "menus",
+        "lists"
+      ],
+      "use": "a bar of characters, voices, models or accounts to choose from"
+    },
+    "files": {
+      "needs": [],
+      "use": "files dropped, pasted or chosen, with small pictures, progress and retry"
+    },
+    "live": {
+      "needs": [],
+      "use": "a log that follows, jobs with progress, a lost connection"
+    },
+    "waits": {
+      "needs": [],
+      "use": "what to show while something takes time: thinking, drafting, loading, queued"
+    },
+    "chat": {
+      "needs": [
+        "waits"
+      ],
+      "use": "a conversation with a model: growing replies, tools, versions, following the end"
+    },
+    "forms": {
+      "needs": [],
+      "use": "a field for a secret, a form in steps"
+    },
+    "board": {
+      "needs": [
+        "layers",
+        "menus"
+      ],
+      "use": "a surface to arrange things on: drag, resize, line up, undo"
+    },
+    "frames": {
+      "needs": [
+        "menus"
+      ],
+      "use": "a frame editor on a picture: panels, crops, regions"
+    },
+    "stage": {
+      "needs": [],
+      "use": "a character in a circle that listens, thinks and talks, from a picture or a rig"
+    },
+    "rigs": {
+      "needs": [
+        "stage"
+      ],
+      "use": "two ready characters for the stage: a person and a pixel frog"
+    },
+    "animals": {
+      "needs": [
+        "stage"
+      ],
+      "use": "eleven more characters for the stage: owl, penguin, tortoise, bee, bat, octopus, lobster, duck, cat, dog, robot"
+    },
+    "scenes": {
+      "needs": [
+        "stage"
+      ],
+      "use": "backgrounds and overlays for the stage: meadow, night, under water, room, code; rain, snow, confetti, thinking, asleep"
+    },
+    "motion": {
+      "needs": [
+        "layers",
+        "stage"
+      ],
+      "use": "a movement for any character made with sliders and a time line, no code"
+    },
+    "lips": {
+      "needs": [
+        "stage"
+      ],
+      "use": "mouth shapes read from the voice itself, for speech without word timings"
+    },
+    "maker": {
+      "needs": [
+        "stage"
+      ],
+      "use": "make such a character from one picture, with or without an image service"
     }
   },
   "files": {
-    "VERSION": "cc1a794b2d21c2ceb09224a02ad5ca1e9f9014e944e3f73180b61426857491ac",
+    "VERSION": "e5170db3946f4ef72f58bfcf93ddb90a986236156667da9537323543722d9e2a",
     "parts/core.md": "349fa70466533d6a4ed670b7c17fbc3f44b1d5c404b2500a08b2e513f90ce6b6",
-    "parts/index.md": "a8ef98ce9c4efb100145079e479c00ffe354f8b6b543a781d19f3c9495568dc4",
-    "ui-components.css": "11b55f6b3b9900852c738f397dce93612fbc449e3ca6701366b137a54bbb306f",
-    "ui-theme-base.css": "90e99bac57d0c76f7f6eed0c07da45201a4054d11228b3e0c8ce1ea6ba9d988e",
-    "ui-theme.css": "c5f5ea2d0df7d61ac48619aedae1054b27df0a37eb0ffbd4323313a847ebf972",
-    "ui-theme.js": "1256135afbfb8fef8d483df4a4cefac38055026c2e67a7aee0af26cb6dfdc106"
+    "parts/index.md": "bdc1d63ee5915f184bd90102636bc92462b25264272a081dbf09c955bec75495",
+    "ui-components.css": "915632267f4da332bb9746681554a7fb31a32949fc404cbcf8b933aa494654ef",
+    "ui-theme-base.css": "a34a2f1b8321ac6efac4cd7df5cf0ed4c8ddba75654220f893cacc45b5b79817",
+    "ui-theme.css": "4f2d98fb91049986d68539f52798b8679f5b6b89f703f6b6ea2b3d3d77406f89",
+    "ui-theme.js": "bb3568ac3abcb40c1adfed3475dd684c8d6064136a4ca5cb10ab90548f47203b"
   },
   "subset": {
     "adapters": [],

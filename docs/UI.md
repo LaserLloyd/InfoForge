@@ -18,10 +18,10 @@ One page, the reader: it asks a question, lists the passages and shows the writt
 
 Try it: `uv run infoforge web`, with `kiwix-serve` running. Test it: `uv run pytest -q tests/test_web.py`.
 
-<!-- themeforge:start 2.2.0, generated: change ThemeForge, not this -->
+<!-- themeforge:start 2.4.3, generated: change ThemeForge, not this -->
 ## Shared parts in this repository
 
-Copied from ThemeForge 2.2.0 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
+Copied from ThemeForge 2.4.3 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
 
 | Part | Use it for | Directions |
 |---|---|---|

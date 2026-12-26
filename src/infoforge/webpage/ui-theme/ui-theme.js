@@ -1,7 +1,7 @@
-/* GENERATED theme runtime: ThemeForge 2.2.0, drop-in bundle (ui-theme/).
+/* GENERATED theme runtime: ThemeForge 2.4.3, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 248561985506257f */
+   body sha256: a4ca4fcd1c88175c */
 /* ============================================================================
    ui-theme.js — the theme runtime · ThemeForge
    ----------------------------------------------------------------------------
@@ -636,7 +636,7 @@
                                        mounted picker that did not get its own
      document 'ui-theme-change' event carries the same detail as onChange. */
   global.UITheme = {
-    version: /*@version*/'2.2.0',
+    version: /*@version*/'2.4.3',
     config: config,
     current: function () { return current; },
     theme: function (slug) { var t = find(slug || current); return t ? copy(t) : null; },
