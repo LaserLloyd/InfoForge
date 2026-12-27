@@ -1,10 +1,10 @@
 {
   "note": "Written by python -m forgeui refresh. Do not edit.",
   "version": "2.4.3",
-  "commit": "65da455d5759",
-  "kind": "dev",
-  "date": "2026-12-27T07:14:17+09:00",
-  "hash": "35ef618435b7",
+  "commit": "eabf53926d6e",
+  "kind": "release",
+  "date": "2026-12-27T08:13:50+09:00",
+  "hash": "f4a531940a21",
   "parts": [
     "core"
   ],
@@ -13,9 +13,9 @@
   ],
   "files": {
     "scripts/themeforge/check.py": "5536b315469a105c3dbb9a29ecd89a016f71b49d7e70f4fce50bdc242a02a081",
-    "src/infoforge/webpage/ui-theme/VERSION": "e5170db3946f4ef72f58bfcf93ddb90a986236156667da9537323543722d9e2a",
+    "src/infoforge/webpage/ui-theme/VERSION": "1b9e6cfe84bb1f290b0d194b44fcb0a414715677d6da0cabadf57ba3a12eb948",
     "src/infoforge/webpage/ui-theme/app.json": "eebcdbf8319ac0b7635131864bdcb51288f0a02a419876bc858e971ee76cdb77",
-    "src/infoforge/webpage/ui-theme/files.json": "51b58aedc96e35572b8bbc93e5641ecd70bcaacd0750a5446ed44dea72a2c48d",
+    "src/infoforge/webpage/ui-theme/files.json": "6e839aa6c0bf115181d3faaba2ba52b3dd15305ccec41b404192dbfe6d18b84b",
     "src/infoforge/webpage/ui-theme/parts/core.md": "349fa70466533d6a4ed670b7c17fbc3f44b1d5c404b2500a08b2e513f90ce6b6",
     "src/infoforge/webpage/ui-theme/parts/index.md": "bdc1d63ee5915f184bd90102636bc92462b25264272a081dbf09c955bec75495",
     "src/infoforge/webpage/ui-theme/ui-components.css": "915632267f4da332bb9746681554a7fb31a32949fc404cbcf8b933aa494654ef",
