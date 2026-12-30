@@ -1,10 +1,10 @@
 {
   "dest": "src/infoforge/webpage/ui-theme",
-  "version": "2.5",
+  "version": "2.6",
   "adapters": [],
-  "files": ["ui-theme.js", "ui-theme-base.css", "ui-components.css", "ui-theme.css", "ui-components.js"],
+  "files": ["ui-theme.js", "ui-theme-base.css", "ui-components.css", "ui-theme.css", "ui-components.js", "icons.svg"],
   "core": ["dialogs", "copy"],
-  "parts": [],
+  "parts": ["themes", "colour", "comfort", "pages"],
   "test": ["uv run pytest -q"],
   "settings": {
     "themes": ["glacier", "midnight-gold", "forest", "purple", "slate", "paper", "daylight", "high-contrast", "high-contrast-light"],
