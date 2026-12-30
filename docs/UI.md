@@ -18,16 +18,18 @@ One page, the reader: it asks a question, lists the passages and shows the writt
 
 Try it: `uv run infoforge web`, with `kiwix-serve` running. Test it: `uv run pytest -q tests/test_web.py`.
 
-<!-- themeforge:start 2.4.4, generated: change ThemeForge, not this -->
+<!-- themeforge:start 2.5.0, generated: change ThemeForge, not this -->
 ## Shared parts in this repository
 
-Copied from ThemeForge 2.4.4 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
+Copied from ThemeForge 2.5.0 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
 
 | Part | Use it for | Directions |
 |---|---|---|
 | core | themes, buttons, fields, lists, dialogs, menus, toasts, settings | `src/infoforge/webpage/ui-theme/parts/core.md` |
 
-This app carries only these files of core: `ui-theme.js`, `ui-theme-base.css`, `ui-components.css`, `ui-theme.css`.
+This app carries only these files of core: `ui-theme.js`, `ui-theme-base.css`, `ui-components.css`, `ui-theme.css`, `ui-components.js`.
+
+Its `ui-components.js` holds the base, `copy`, `dialogs` and no more: name others under `core` in `forgeui.json`.
 
 - Read the one page above that you need, never the scripts and stylesheets themselves.
 - Something else needed? `src/infoforge/webpage/ui-theme/parts/index.md` lists every part; add its name to `parts` in `forgeui.json`.

@@ -1,7 +1,7 @@
 {
   "name": "ThemeForge",
-  "version": "2.4.4",
-  "hash": "087d8894ac66",
+  "version": "2.5.0",
+  "hash": "780ffb24c335",
   "repo": "LaserLloyd/ThemeForge",
   "parts": {
     "core": {
@@ -22,7 +22,7 @@
       "needs": [
         "layers"
       ],
-      "use": "full-screen pictures and videos with swipe, zoom and details"
+      "use": "any file full screen: pictures and video with swipe and zoom, sound, PDF, your own views, a card for the rest"
     },
     "menus": {
       "needs": [],
@@ -59,6 +59,10 @@
     "live": {
       "needs": [],
       "use": "a log that follows, jobs with progress, a lost connection"
+    },
+    "update": {
+      "needs": [],
+      "use": "\"a new version is ready, reload\" in an open tab, and the service worker registered"
     },
     "waits": {
       "needs": [],
@@ -129,19 +133,117 @@
       "use": "make such a character from one picture, with or without an image service"
     }
   },
-  "files": {
-    "VERSION": "f2792d1b1be9e4755e3bc8de60382b19e9ccf87ea3da05437f1cc41554dcd439",
-    "parts/core.md": "349fa70466533d6a4ed670b7c17fbc3f44b1d5c404b2500a08b2e513f90ce6b6",
-    "parts/index.md": "bdc1d63ee5915f184bd90102636bc92462b25264272a081dbf09c955bec75495",
-    "ui-components.css": "b952683eff0f6cb2166891dee77c158b046765bea64bc73599023b99d611d96d",
-    "ui-theme-base.css": "15551e33a6716a272fc22e888eaa7b3c6897bf9e155a0b93532d21f61e1310b4",
-    "ui-theme.css": "d194df292c0be6b599f067fa0ec1f95ea5db31ea35903e95cb56dfbb41d1eeb6",
-    "ui-theme.js": "277c8aece7d193a55787899c0fab076641e3700e667ea5bf0c214549d1494b2d"
+  "packs": {
+    "chat": {
+      "parts": [
+        "chat",
+        "waits",
+        "menus",
+        "viewer",
+        "files"
+      ],
+      "use": "an app people talk with: replies, waiting lines, menus, files in and out, full screen"
+    },
+    "files": {
+      "parts": [
+        "viewer",
+        "files",
+        "lists"
+      ],
+      "use": "an app full of files: drop, sort, look at anything"
+    },
+    "data": {
+      "parts": [
+        "lists",
+        "live",
+        "panes"
+      ],
+      "use": "tables, logs and jobs side by side"
+    }
   },
+  "pieces": {
+    "dialogs": {
+      "needs": [],
+      "use": "confirm(), alert() and prompt(), and a press beside a dialog that closes it"
+    },
+    "toasts": {
+      "needs": [],
+      "use": "toast(), dismissToast(), toastLog()"
+    },
+    "copy": {
+      "needs": [],
+      "use": "copy() and copy buttons",
+      "marks": [
+        "data-ui-copy",
+        "ui-copy__button",
+        "ui-codeblock__button"
+      ]
+    },
+    "fields": {
+      "needs": [],
+      "use": "validate(), and text fields that grow",
+      "marks": [
+        "ui-textarea--auto",
+        "ui-composer__input"
+      ]
+    },
+    "settings": {
+      "needs": [
+        "fields",
+        "toasts"
+      ],
+      "use": "setting(), settingState(), settingsPage(), saveBar()",
+      "marks": [
+        "ui-setting",
+        "ui-savebar"
+      ]
+    },
+    "menus": {
+      "needs": [],
+      "use": "menus and popovers that open beside their button, and their keys",
+      "marks": [
+        "ui-menu",
+        "ui-popover"
+      ]
+    },
+    "emoji": {
+      "needs": [],
+      "use": "emojify(): emoji drawn as icons",
+      "marks": [
+        "data-ui-emoji"
+      ]
+    },
+    "times": {
+      "needs": [],
+      "use": "timeAgo(), duration(), and <time data-ui-ago> that stays current",
+      "marks": [
+        "data-ui-ago"
+      ]
+    },
+    "states": {
+      "needs": [],
+      "use": "empty() and fault(): nothing here yet, that did not work"
+    }
+  },
+  "files": {
+    "VERSION": "25a35c46c4a14ebe068c43f0f75b2f475e809ea3b326f062cc55cc9f0cf7adcc",
+    "parts/core.md": "cda00f00f53d7d290dcfe6b68de0560554a0837b803a66abf9308dbc0eedaed4",
+    "parts/index.md": "612072e61a1c22c3a3185d8fd7474dcb0a15d17f5df5f73da504b4c448380ff8",
+    "ui-components.css": "977b6a1bc2284076ef57e5806d0c5ae86615fb4c0694d54f44931fd1508cfc98",
+    "ui-components.js": "c8cfeb334707741697b87a19f021a738fca587a366879db1bc9e472d63b51486",
+    "ui-theme-base.css": "4701b172a1b5a77535a42b6e29ee2c40b045d4905dea775c79c6f9a94ea9861f",
+    "ui-theme.css": "863db3b756653a23244e6536c3b38c49c8b8ce62e5c8743c864069edde789472",
+    "ui-theme.js": "3aa3a5c851500508e1488939f495004b2f7b513986a0360a5ccb7e0cb2270298"
+  },
+  "core": [
+    "copy",
+    "dialogs"
+  ],
   "subset": {
     "adapters": [],
     "files": [
       "ui-components.css",
+      "ui-components.js",
       "ui-theme-base.css",
       "ui-theme.css",
       "ui-theme.js"

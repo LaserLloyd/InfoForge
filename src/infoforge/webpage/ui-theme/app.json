@@ -1,5 +1,5 @@
 {
-  "themeforge": "2.4.4",
+  "themeforge": "2.5.0",
   "parts": [
     "core"
   ],
@@ -10,6 +10,7 @@
     "parts/core.md",
     "parts/index.md",
     "ui-components.css",
+    "ui-components.js",
     "ui-theme-base.css",
     "ui-theme.css",
     "ui-theme.js"
