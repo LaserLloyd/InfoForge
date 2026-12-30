@@ -18,18 +18,22 @@ One page, the reader: it asks a question, lists the passages and shows the writt
 
 Try it: `uv run infoforge web`, with `kiwix-serve` running. Test it: `uv run pytest -q tests/test_web.py`.
 
-<!-- themeforge:start 2.5.0, generated: change ThemeForge, not this -->
+<!-- themeforge:start 2.6.0, generated: change ThemeForge, not this -->
 ## Shared parts in this repository
 
-Copied from ThemeForge 2.5.0 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
+Copied from ThemeForge 2.6.0 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
 
 | Part | Use it for | Directions |
 |---|---|---|
 | core | themes, buttons, fields, lists, dialogs, menus, toasts, settings | `src/infoforge/webpage/ui-theme/parts/core.md` |
+| themes | choosing a theme from small live pictures, matching the system, trying one on | `src/infoforge/webpage/ui-theme/parts/themes.md` |
+| colour | a theme from one colour that people make for themselves, kept on the device; a card for it in the part themes | `src/infoforge/webpage/ui-theme/parts/colour.md` |
+| comfort | settings for text size, line spacing, font, density, contrast and motion, on every page before it is drawn | `src/infoforge/webpage/ui-theme/parts/comfort.md` |
+| pages | views and pages that slide or fade into each other, a row that grows into its page | `src/infoforge/webpage/ui-theme/parts/pages.md` |
 
-This app carries only these files of core: `ui-theme.js`, `ui-theme-base.css`, `ui-components.css`, `ui-theme.css`, `ui-components.js`.
+This app carries only these files of core: `ui-theme.js`, `ui-theme-base.css`, `ui-components.css`, `ui-theme.css`, `ui-components.js`, `icons.svg`.
 
-Its `ui-components.js` holds the base, `copy`, `dialogs` and no more: name others under `core` in `forgeui.json`.
+Its `ui-components.js` holds the base, `copy`, `dialogs`, `fields`, `settings`, `toasts` and no more: name others under `core` in `forgeui.json`.
 
 - Read the one page above that you need, never the scripts and stylesheets themselves.
 - Something else needed? `src/infoforge/webpage/ui-theme/parts/index.md` lists every part; add its name to `parts` in `forgeui.json`.

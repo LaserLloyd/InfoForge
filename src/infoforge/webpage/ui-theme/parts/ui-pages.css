@@ -1,0 +1,57 @@
+/* GENERATED part ui-pages.css: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
+   https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
+   folder (python ui-theme/update.py) and keep app styles in the app.
+   body sha256: d8efe86f325b7543 */
+/* ui-pages.css: how views and pages change (optional part of ThemeForge). Directions: docs/parts/pages.md
+   data-ui-going on <html> is the way (forward, back, fade), data-ui-within says that only the part marked
+   data-ui-view moves and the rest of the page stands still. */
+
+@view-transition { navigation: auto; }
+
+html { --ui-page-shift: 32px; --ui-page-way: 1; --ui-page-from: calc(var(--ui-page-shift) * var(--ui-page-way)); }
+html:dir(rtl) { --ui-page-way: -1; }
+@media (max-width: 640px) { html { --ui-page-shift: 22vw; } }
+html[data-ui-going="back"] { --ui-page-from: calc(var(--ui-page-shift) * var(--ui-page-way) * -1); }
+[data-ui-view] { view-transition-name: ui-view; }
+
+/* What is pressed meanwhile reaches the page. */
+html::view-transition { background: var(--surface-0); pointer-events: none; }
+html::view-transition-old(*), html::view-transition-new(*) { animation-duration: var(--dur-base); animation-timing-function: var(--ease-standard); }
+html::view-transition-group(*) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-emphasized); }
+html::view-transition-group(ui-view) { overflow: clip; }
+html::view-transition-old(ui-view), html::view-transition-new(ui-view) { height: 100%; object-fit: none; object-position: left top; }
+
+/* The old one is gone before the new one can be read: never two texts on top of each other. */
+html:is([data-ui-going="forward"], [data-ui-going="back"]):not([data-ui-within])::view-transition-old(root),
+html:is([data-ui-going="forward"], [data-ui-going="back"])::view-transition-old(ui-view) { animation: ui-page-out var(--dur-instant) linear both; }
+html:is([data-ui-going="forward"], [data-ui-going="back"]):not([data-ui-within])::view-transition-new(root),
+html:is([data-ui-going="forward"], [data-ui-going="back"])::view-transition-new(ui-view) { animation: ui-page-in var(--dur-slow) var(--ease-out) calc(var(--dur-instant) * .6) both; }
+@keyframes ui-page-out { to { opacity: 0; translate: calc(var(--ui-page-from) * -1) 0; } }
+@keyframes ui-page-in { from { opacity: 0; translate: var(--ui-page-from) 0; } }
+
+/* data-ui-slide="full" on <html>: on a phone a view comes in from the side over the whole width, over the one
+   before it, and leaves the same way. */
+@media (max-width: 640px) {
+  html[data-ui-slide="full"] { --ui-page-shift: 100%; }
+  html[data-ui-slide="full"][data-ui-going="forward"]:not([data-ui-within])::view-transition-old(root), html[data-ui-slide="full"][data-ui-going="forward"]::view-transition-old(ui-view) { animation: ui-page-under var(--dur-slow) var(--ease-emphasized) both; }
+  html[data-ui-slide="full"][data-ui-going="forward"]:not([data-ui-within])::view-transition-new(root), html[data-ui-slide="full"][data-ui-going="forward"]::view-transition-new(ui-view) { background: var(--surface-0); box-shadow: var(--shadow-3); animation: ui-page-over var(--dur-slow) var(--ease-emphasized) both; }
+  html[data-ui-slide="full"][data-ui-going="back"]:not([data-ui-within])::view-transition-old(root), html[data-ui-slide="full"][data-ui-going="back"]::view-transition-old(ui-view) { z-index: 1; background: var(--surface-0); box-shadow: var(--shadow-3); animation: ui-page-off var(--dur-slow) var(--ease-emphasized) both; }
+  html[data-ui-slide="full"][data-ui-going="back"]:not([data-ui-within])::view-transition-new(root), html[data-ui-slide="full"][data-ui-going="back"]::view-transition-new(ui-view) { animation: ui-page-up var(--dur-slow) var(--ease-emphasized) both; }
+}
+@keyframes ui-page-over { from { translate: var(--ui-page-from) 0; } }
+@keyframes ui-page-off { to { translate: calc(var(--ui-page-from) * -1) 0; } }
+@keyframes ui-page-under { to { translate: calc(var(--ui-page-from) * -.25) 0; filter: brightness(.75); } }
+@keyframes ui-page-up { from { translate: calc(var(--ui-page-from) * .25) 0; filter: brightness(.75); } }
+
+/* An element that becomes another one: its box grows, what is in it keeps its size; a picture fills the box. */
+html::view-transition-group(*.ui-shared) { overflow: clip; border-radius: var(--radius-container); z-index: 1; }
+html::view-transition-old(*.ui-shared), html::view-transition-new(*.ui-shared) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
+html:dir(rtl)::view-transition-old(*.ui-shared), html:dir(rtl)::view-transition-new(*.ui-shared) { object-position: right top; }
+html::view-transition-old(*.ui-shared-picture), html::view-transition-new(*.ui-shared-picture) { object-fit: cover; object-position: center; }
+
+html[data-motion="reduce"]::view-transition-group(*), html[data-motion="reduce"]::view-transition-old(*), html[data-motion="reduce"]::view-transition-new(*) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"])::view-transition-group(*), html:not([data-motion="full"])::view-transition-old(*), html:not([data-motion="full"])::view-transition-new(*) { animation: none !important; }
+}
+
+:root { --ui-file-pages: "2.6.0"; }

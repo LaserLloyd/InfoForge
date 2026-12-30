@@ -1,14 +1,31 @@
 {
-  "themeforge": "2.5.0",
+  "themeforge": "2.6.0",
   "parts": [
-    "core"
+    "core",
+    "themes",
+    "colour",
+    "comfort",
+    "pages"
   ],
   "adapters": [],
   "files": [
     "VERSION",
     "files.json",
+    "icons.svg",
+    "parts/colour.md",
+    "parts/comfort.md",
     "parts/core.md",
     "parts/index.md",
+    "parts/pages.md",
+    "parts/themes.md",
+    "parts/ui-colour.css",
+    "parts/ui-colour.js",
+    "parts/ui-comfort.css",
+    "parts/ui-comfort.js",
+    "parts/ui-pages.css",
+    "parts/ui-pages.js",
+    "parts/ui-themes.css",
+    "parts/ui-themes.js",
     "ui-components.css",
     "ui-components.js",
     "ui-theme-base.css",

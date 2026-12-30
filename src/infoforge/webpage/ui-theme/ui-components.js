@@ -1,7 +1,7 @@
-/* GENERATED component helpers: ThemeForge 2.5.0, drop-in bundle (ui-theme/).
+/* GENERATED component helpers: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: b1c55dc40971cd5e */
+   body sha256: 76031dab604c4349 */
 /* ============================================================================
    ui-components.js — behaviour for the component layer (optional) · ThemeForge
    ----------------------------------------------------------------------------
@@ -124,9 +124,65 @@
     // the windows part
     // the viewer part
     menu: 'Menu',
+    // the tables part
     // the select part
+    // the dates part
     // the picker, files, live, forms, board and other parts
     // the update part
+    // the parts themes and comfort
+    themesMore: 'More themes',
+    themeDark: 'Dark',
+    themeLight: 'Light',
+    comfortText: 'Text size',
+    comfortTextNote: 'On top of the size set in the browser or the phone.',
+    comfortSmall: 'Small',
+    comfortStandard: 'Standard',
+    comfortLarge: 'Large',
+    comfortLarger: 'Larger',
+    comfortLargest: 'Largest',
+    comfortLines: 'Line spacing',
+    comfortTight: 'Tight',
+    comfortWide: 'Wide',
+    comfortWider: 'Wider',
+    comfortFont: 'Font',
+    comfortFontNote: '“Easier to read” has wide, open letters, set a little apart.',
+    comfortFontTheme: 'As the theme',
+    comfortFontEasy: 'Easier to read',
+    comfortFontSystem: 'Of this device',
+    comfortFontSerif: 'Serif',
+    comfortDensity: 'Density',
+    comfortDensityNote: 'How close things stand to each other.',
+    comfortCompact: 'Compact',
+    comfortSpacious: 'Roomy',
+    comfortContrast: 'Contrast',
+    comfortSystem: 'As the system',
+    comfortMore: 'More',
+    comfortMotion: 'Motion',
+    comfortMotionNote: 'Things that slide, fade and turn.',
+    comfortLess: 'Less',
+    comfortFull: 'Full',
+    comfortSolid: 'Solid surfaces',
+    comfortSolidNote: 'Nothing shines through menus and panels.',
+    comfortReset: 'Back to standard',
+    comfortSample: 'This is how it looks',
+    comfortSampleText: 'A few lines to read, so you can see the size of the letters, the font and the room between the lines. Order 1081 for Illa and Oluf leaves on Monday at 10:15.',
+    // the part themes: which one when
+    themesDay: 'By day',
+    themesNight: 'By night',
+    // the part colour
+    ownColour: 'Your own colour',
+    ownPick: 'Pick a colour',
+    ownCode: 'Colour code',
+    ownFirst: 'Main colour',
+    ownSecond: 'Second colour',
+    ownSecondNote: 'For charts and small touches. Left empty, one that goes with the first.',
+    ownWhen: 'Light or dark',
+    ownCorners: 'Corners',
+    ownSharp: 'Sharp',
+    ownSoft: 'Soft',
+    ownBlack: 'True black',
+    ownBlackNote: 'For the dark side. On an OLED screen black pixels are off.',
+    ownForget: 'Remove this theme'
   };
   // The languages in locales/ besides English (a test compares them with the folder).
   var SHIPPED = ['ar', 'de', 'es', 'fr', 'ja', 'pt', 'zh'];
@@ -570,6 +626,7 @@
       var previous = doc.activeElement;
       dialog.addEventListener('close', function () {
         var accepted = dialog.returnValue === 'ok';
+        rescueRegion(dialog);
         dialog.remove();
         if (previous && typeof previous.focus === 'function') {
           try { previous.focus(); } catch (e) { /* element gone */ }
@@ -600,6 +657,176 @@
     });
   }
 
+  /* ---- Toasts ----------------------------------------------------------- */
+
+  // The region is a manual popover, so it sits in the top layer: above the page and
+  // above an open modal dialog. While a modal is open the region lives inside it (the
+  // rest of the page is inert there, and a toast's buttons must still work); when that
+  // dialog closes it moves back.
+  var region = null;
+  var log = [];
+  var LOG_MAX = 50;
+  var KIND_ICON = { info: 'info', success: 'circle-check', warning: 'triangle-alert', danger: 'circle-x' };
+  var canPopover = typeof global.HTMLElement === 'function' && Object.prototype.hasOwnProperty.call(global.HTMLElement.prototype, 'popover');
+
+  function showRegion() {
+    if (!canPopover || !region.isConnected) return;
+    try {
+      if (region.matches(':popover-open')) region.hidePopover();
+      region.showPopover();
+    } catch (e) { /* not in a document */ }
+  }
+
+  // A dialog drawn as a bottom sheet (its bottom edge on the viewport's) has its buttons
+  // where toasts go: the toasts move to the top edge while it is open.
+  // Layout box, not the painted one: the sheet may still be sliding in (or overshooting on
+  // its spring) when the first toast comes.
+  function isSheet(d) {
+    if (!d || d === doc.body || typeof d.offsetHeight !== 'number') return false;
+    return d.offsetHeight > 0 && d.offsetTop + d.offsetHeight >= doc.documentElement.clientHeight - 2;
+  }
+
+  function placeRegion(host) {
+    if (region.parentNode !== host) host.appendChild(region);
+    if (isSheet(host)) region.setAttribute('data-ui-at', 'top'); else region.removeAttribute('data-ui-at');
+    showRegion();
+  }
+
+  function toastRegion() {
+    if (!region || !region.isConnected) {
+      region = el('div', 'ui-toasts');
+      // Not a live region: it appears, hides and moves between dialogs, and a live region
+      // that appears with its text is often not read. toast() speaks through announce().
+      region.setAttribute('role', 'region');
+      name(region, 'notifications');
+      if (canPopover) region.setAttribute('popover', 'manual');
+    }
+    var stale = region.parentNode && region.parentNode.closest && region.parentNode.closest('dialog:not([open])');
+    if (stale) rescueRegion(stale);
+    var host = layer(null);
+    // A modal opened after the region was shown is above it: show it again on top.
+    if (region.parentNode !== host || host !== doc.body) placeRegion(host);
+    else if (canPopover && !region.matches(':popover-open')) showRegion();
+    return region;
+  }
+
+  // Move the region out of dialog `d` (closing, or about to be removed) to the next
+  // open modal or to <body>.
+  function rescueRegion(d) {
+    if (!region || !d || !d.contains || !d.contains(region)) return;
+    var next = doc.body;
+    var open = doc.querySelectorAll('dialog[open]');
+    for (var i = open.length - 1; i >= 0; i--) {
+      var m = false;
+      try { m = open[i] !== d && open[i].matches(':modal'); } catch (err) { m = false; }
+      if (m) { next = open[i]; break; }
+    }
+    placeRegion(next);
+  }
+  doc.addEventListener('close', function (e) { rescueRegion(e.target); }, true);
+  // A modal opened while a toast is showing would cover it and make it inert: bring it along.
+  doc.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (e.newState !== 'open' || !d || d.tagName !== 'DIALOG' || !region || !region.firstElementChild) return;
+    var host = layer(null);
+    if (host === d && region.parentNode !== d) placeRegion(d);
+  }, true);
+
+  // The longest transition on a node, in ms (0 under reduced motion).
+  function exitTime(node) {
+    var cs = global.getComputedStyle ? global.getComputedStyle(node) : null;
+    if (!cs) return 0;
+    return Math.max.apply(null, String(cs.transitionDuration || '0s').split(',').map(function (v) {
+      v = v.trim();
+      return /ms$/.test(v) ? parseFloat(v) : parseFloat(v) * 1000;
+    }).concat([0])) || 0;
+  }
+
+  function dismissToast(node) {
+    if (!node || node.__uiGone) return;
+    node.__uiGone = true;
+    global.clearTimeout(node.__uiTimer);
+    var wasFocused = node.contains(doc.activeElement);
+    node.setAttribute('data-leaving', '');
+    var wait = exitTime(node);
+    function done() {
+      node.remove();
+      if (wasFocused && node.__uiReturn && node.__uiReturn.isConnected) {
+        try { node.__uiReturn.focus(); } catch (e) { /* gone */ }
+      }
+      if (region && !region.firstElementChild && canPopover) {
+        try { region.hidePopover(); } catch (e) { /* already hidden */ }
+      }
+    }
+    if (wait > 0) global.setTimeout(done, wait + 30); else done();
+  }
+
+  // toast(message[, { kind, timeout, action: { label, onClick }, close }])
+  //   kind     info | success | warning | danger: a coloured edge and an icon
+  //   timeout  ms before it goes (4000; 0, the default with an action, keeps it until it is
+  //            acted on or closed, so a keyboard or switch user can reach the button in time)
+  //   action   one button (Undo, Retry, View); clicking it runs onClick and closes the toast
+  //   close    false leaves out the close button
+  // The timer waits while the pointer is over the toast or focus is in it. Every toast is
+  // kept in toastLog() and spoken through the page's live region. Returns the node;
+  // UIComponents.dismissToast(node) closes it early.
+  function toast(message, opts) {
+    var o = opts || {};
+    var host = toastRegion();
+    var kinds = { info: 1, success: 1, warning: 1, danger: 1 };
+    var kind = kinds[o.kind] ? o.kind : '';
+    var node = el('div', 'ui-toast' + (kind ? ' ui-toast--' + kind : ''));
+    if (kind) node.appendChild(icon(KIND_ICON[kind]));
+    node.appendChild(el('span', 'ui-toast__text', message));
+    var action = o.action && o.action.label ? o.action : null;
+    if (action) {
+      var act = el('button', 'ui-toast__action', action.label);
+      act.type = 'button';
+      act.addEventListener('click', function () {
+        if (typeof action.onClick === 'function') action.onClick();
+        dismissToast(node);
+      });
+      node.appendChild(act);
+    }
+    if (o.close !== false) {
+      var x = el('button', 'ui-toast__close');
+      x.type = 'button';
+      x.__uiNamed = t('dismiss', host);
+      x.setAttribute('aria-label', x.__uiNamed);
+      x.addEventListener('click', function () { dismissToast(node); });
+      node.appendChild(x);
+    }
+    node.__uiReturn = doc.activeElement;
+    host.appendChild(node);
+    announce(String(message == null ? '' : message) + (action ? ' ' + action.label : ''), host);
+    var entry = { message: String(message == null ? '' : message), kind: kind || 'info', time: Date.now() };
+    log.push(entry);
+    if (log.length > LOG_MAX) log.shift();
+    try { doc.dispatchEvent(new global.CustomEvent('ui-toast', { detail: entry })); } catch (e) { /* old browser */ }
+
+    var timeout = o.timeout == null ? (action ? 0 : 4000) : o.timeout;
+    if (timeout > 0) {
+      var left = timeout;
+      var started = 0;
+      var held = 0;  // pointer and focus each hold it
+      var run = function () {
+        started = Date.now();
+        node.__uiTimer = global.setTimeout(function () { dismissToast(node); }, left);
+      };
+      var hold = function () {
+        if (held++ === 0) { global.clearTimeout(node.__uiTimer); left = Math.max(1000, left - (Date.now() - started)); }
+      };
+      var release = function () { if (held > 0 && --held === 0) run(); };
+      node.addEventListener('pointerenter', hold);
+      node.addEventListener('pointerleave', release);
+      node.addEventListener('focusin', function (e) { if (!e.relatedTarget || !node.contains(e.relatedTarget)) hold(); });
+      node.addEventListener('focusout', function (e) { if (!e.relatedTarget || !node.contains(e.relatedTarget)) release(); });
+      run();
+    }
+    return node;
+  }
+
+  function toastLog() { return log.map(function (e) { return { message: e.message, kind: e.kind, time: e.time }; }); }
 
   /* ---- Copy to clipboard ------------------------------------------------ */
 
@@ -703,7 +930,694 @@
     });
   }
 
+  /* ---- Inline field validation ------------------------------------------ */
 
+  function controlOf(field) {
+    if (!field) return null;
+    if (field.matches && field.matches('input, select, textarea')) return field;
+    return field.querySelector ? field.querySelector('input, select, textarea') : null;
+  }
+
+  function tokens(value) {
+    return (value || '').split(/\s+/).filter(Boolean);
+  }
+
+  // validate(field, message[, { focus, announce }])
+  //   message set:   aria-invalid="true", a .ui-error element after the control that
+  //                  aria-describedby points at, and the message announced politely.
+  //   message empty: all of that removed.
+  // Returns the .ui-error element, or null when cleared.
+  function validate(field, message, opts) {
+    var o = opts || {};
+    var control = controlOf(field);
+    if (!control) return null;
+    if (!control.id) control.id = 'ui-field-' + (++uid);
+    var errId = control.id + '-error';
+    var existing = doc.getElementById(errId);
+    var describedby = tokens(control.getAttribute('aria-describedby'));
+    if (!message) {
+      control.removeAttribute('aria-invalid');
+      if (existing) existing.remove();
+      describedby = describedby.filter(function (id) { return id !== errId; });
+      if (describedby.length) control.setAttribute('aria-describedby', describedby.join(' '));
+      else control.removeAttribute('aria-describedby');
+      return null;
+    }
+    var host = control.closest('.ui-field, .ui-setting__control') || control.parentNode;
+    var err = existing;
+    if (!err) {
+      err = el('span', 'ui-error');
+      err.id = errId;
+      host.appendChild(err);
+    }
+    var changed = err.textContent !== String(message);
+    err.textContent = String(message);
+    control.setAttribute('aria-invalid', 'true');
+    if (describedby.indexOf(errId) < 0) describedby.push(errId);
+    control.setAttribute('aria-describedby', describedby.join(' '));
+    if (changed && o.announce !== false) announce(message, control);
+    if (o.focus && typeof control.focus === 'function') control.focus();
+    return err;
+  }
+
+  /* ---- Settings rows ---------------------------------------------------- */
+
+  function readValue(control) {
+    if (control.type === 'checkbox' || control.type === 'radio') return control.checked ? 'true' : 'false';
+    return String(control.value);
+  }
+
+  function writeValue(control, value) {
+    if (control.type === 'checkbox' || control.type === 'radio') control.checked = String(value) === 'true';
+    else control.value = value == null ? '' : String(value);
+  }
+
+  // Put the string table's words into the empty parts of a row: the level marker,
+  // the "set by environment" badge and the reset button (with a name of its own, so
+  // twenty of them are not twenty identical buttons). Parts the app filled stay.
+  // Put a word from the table in an empty element. An element that holds only an icon
+  // keeps it: the word becomes its accessible name instead. A name only counts on an
+  // element with a role, so a bare span or div that has none gets role="img".
+  function words(row) {
+    var label = row.querySelector('.ui-setting__label');
+    var name = label ? (label.getAttribute('data-ui-name') ||
+      (label.querySelector('label') || label).textContent.trim()) : '';
+    fill(row.querySelector('.ui-setting__level'), row.getAttribute('data-level') === 'advanced' ? 'advanced' : 'basic');
+    fill(row.querySelector('.ui-setting__env'), 'setByEnv');
+    var reset = row.querySelector('.ui-setting__reset');
+    if (reset) {
+      fill(reset, 'reset');
+      var iconOnly = reset.__uiWord && !reset.textContent.trim();  // fill() named it; name it fully
+      if (!reset.hasAttribute('aria-label') || reset.__uiAutoLabel || iconOnly) {
+        reset.setAttribute('aria-label', t('resetNamed', reset, { name: name }));
+        reset.__uiAutoLabel = true;
+      }
+    }
+  }
+
+  // setting(row[, { default, onReset }])
+  //   Wires a .ui-setting row: the reset button shows only while the control differs
+  //   from its default (opts.default, else the row's data-default), clicking it
+  //   restores the default and fires input and change; empty badges and the reset
+  //   button get their words from the string table; a row with data-source="env"
+  //   disables its control, because the environment owns that value.
+  // Returns { update(), destroy() }. Calling it again for a row (init() wires every row
+  // on load) replaces the earlier wiring instead of adding a second set of handlers.
+  function setting(row, opts) {
+    var o = opts || {};
+    if (row.__uiSetting && typeof row.__uiSetting.destroy === 'function') row.__uiSetting.destroy();
+    var control = row.querySelector('.ui-setting__control input, .ui-setting__control select, .ui-setting__control textarea');
+    var reset = row.querySelector('.ui-setting__reset');
+
+    words(row);
+    var env = row.getAttribute('data-source') === 'env';
+    if (env && control) control.disabled = true;
+
+    function defaultValue() {
+      if (Object.prototype.hasOwnProperty.call(o, 'default')) return o.default;
+      return row.getAttribute('data-default');
+    }
+
+    function update() {
+      var d = defaultValue();
+      var modified = !!control && d !== null && d !== undefined && readValue(control) !== String(d);
+      if (modified) row.setAttribute('data-modified', ''); else row.removeAttribute('data-modified');
+      if (reset) reset.hidden = !modified || env || (control && control.disabled);
+    }
+
+    function onReset(e) {
+      e.preventDefault();
+      var d = defaultValue();
+      if (!control || d === null || d === undefined) return;
+      writeValue(control, d);
+      fire(control, 'input');
+      fire(control, 'change');
+      if (typeof o.onReset === 'function') o.onReset(control, row);
+      update();
+      if (typeof control.focus === 'function') control.focus();
+    }
+
+    if (control) {
+      control.addEventListener('input', update);
+      control.addEventListener('change', update);
+    }
+    if (reset) reset.addEventListener('click', onReset);
+    update();
+    var controller = {
+      update: update,
+      destroy: function () {
+        if (control) { control.removeEventListener('input', update); control.removeEventListener('change', update); }
+        if (reset) reset.removeEventListener('click', onReset);
+        if (row.__uiSetting === controller) row.__uiSetting = null;
+      }
+    };
+    row.__uiSetting = controller;
+    return controller;
+  }
+
+  // settingState(row, 'saving' | 'saved' | 'error' | null[, message])
+  //   Says beside the control what happened to a choice that saves as it is made. 'saved'
+  //   goes away by itself; 'error' stays until the next call and marks the control invalid.
+  //   Say in the message what went wrong and what to do.
+  function settingState(row, state, message) {
+    var host = row.querySelector('.ui-setting__control') || row;
+    var note = host.querySelector('.ui-setting__status');
+    if (!note) {
+      note = el('span', 'ui-setting__status');
+      host.appendChild(note);
+    }
+    global.clearTimeout(note.__uiTimer);
+    var control = host.querySelector('input, select, textarea');
+    var invalid = state === 'error';
+    if (control && (invalid || note.__uiInvalid)) {
+      // A mark that validate() made is not this function's to remove.
+      var own = !(control.id && doc.getElementById(control.id + '-error'));
+      if (invalid) control.setAttribute('aria-invalid', 'true'); else if (own) control.removeAttribute('aria-invalid');
+      note.id = note.id || 'ui-status-' + (++uid);
+      var ids = tokens(control.getAttribute('aria-describedby')).filter(function (id) { return id !== note.id; });
+      if (invalid) ids.push(note.id);
+      if (ids.length) control.setAttribute('aria-describedby', ids.join(' ')); else control.removeAttribute('aria-describedby');
+    }
+    note.__uiInvalid = invalid;
+    var keys = { saving: 'saving', saved: 'saved', error: 'notSaved' };
+    var word = state && keys[state] ? String(message || t(keys[state], row)) : '';
+    note.textContent = word;
+    if (word) note.setAttribute('data-state', state); else note.removeAttribute('data-state');
+    if (word && state !== 'saving') announce(word, row);
+    if (state === 'saved') note.__uiTimer = global.setTimeout(function () { settingState(row, null); }, 2500);
+    return note;
+  }
+
+  function fold(text) {
+    text = String(text || '').toLowerCase();
+    return text.normalize ? text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '') : text;
+  }
+
+  // settingsPage(root[, { hash, onShow }])
+  //   Runs a .ui-settings-page: one section at a time, a search over every row, and on a
+  //   narrow page the list first and a Back button. The section is kept in the address
+  //   (#general) unless hash is false. A row is found by its label, description, choices,
+  //   group and section names, and by the words in data-keywords. Mark anything else that
+  //   should be found with data-ui-search-item.
+  // Returns { show(id), search(text), current(), destroy() }.
+  function settingsPage(root, opts) {
+    var o = opts || {};
+    if (root.__uiSettingsPage) root.__uiSettingsPage.destroy();
+    var side = root.querySelector('.ui-settings-page__side') || root;
+    var main = root.querySelector('.ui-settings-page__main') || root;
+    var input = side.querySelector('.ui-search > .ui-input');
+    var hash = o.hash !== undefined ? o.hash : root.getAttribute('data-hash') !== 'off';
+    var none = null;
+    var opened = [];   // drop-downs the search opened, to close again
+    var countTimer = null;
+    var home = null;   // the section an address without one stands for
+
+    function panes() { return [].slice.call(main.querySelectorAll('.ui-settings-pane[id]')); }
+    function linkOf(id) {
+      return links().filter(function (a) { return target(a) === id; })[0] || null;
+    }
+    function links() { return [].slice.call(side.querySelectorAll('.ui-nav__item')); }
+    function target(a) { return a.getAttribute('data-pane') || (a.getAttribute('href') || '').replace(/^[^#]*#/, ''); }
+    function current() {
+      var p = main.querySelector('.ui-settings-pane[data-current]');
+      return p ? p.id : null;
+    }
+    // Which section an id is, or is in: a link to one setting opens its section.
+    function paneFor(id) {
+      var node = id ? doc.getElementById(id) : null;
+      var pane = node && main.contains(node) ? node.closest('.ui-settings-pane[id]') : null;
+      return pane ? { pane: pane, node: node } : null;
+    }
+
+    // `open` false: on a narrow page stay on the list.
+    function select(id, open) {
+      var hit = paneFor(id);
+      if (!hit) return null;
+      var was = current();
+      panes().forEach(function (p) {
+        if (p === hit.pane) p.setAttribute('data-current', ''); else p.removeAttribute('data-current');
+      });
+      links().forEach(function (a) {
+        if (target(a) === hit.pane.id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      });
+      if (open) root.setAttribute('data-open', ''); else root.removeAttribute('data-open');
+      if (was !== hit.pane.id && typeof o.onShow === 'function') o.onShow(hit.pane.id, hit.pane);
+      return hit;
+    }
+
+    function show(id, how) {
+      var h = how || {};
+      if (input && input.value) { input.value = ''; search(''); }
+      var hit = select(id, true);
+      if (!hit) return false;
+      var inside = hit.node !== hit.pane;
+      if (inside) {
+        for (var d = hit.node.closest('details'); d && main.contains(d); d = d.parentNode.closest('details')) d.open = true;
+      }
+      if (hash && h.history !== false && decode(global.location.hash.slice(1)) !== id) goTo('#' + id);
+      if (h.focus !== false) {
+        var title = hit.pane.querySelector('.ui-settings-pane__title');
+        var goal = inside ? hit.node : title;
+        if (goal) {
+          if (!/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(goal.tagName) && !goal.hasAttribute('tabindex')) goal.setAttribute('tabindex', '-1');
+          goal.focus({ preventScroll: true });
+        }
+        if (inside) hit.node.scrollIntoView({ block: 'center' });
+        else if (above(hit.pane)) hit.pane.scrollIntoView({ block: 'start' });
+        else (title || hit.pane).scrollIntoView({ block: 'nearest' });
+      }
+      return true;
+    }
+
+    // The whole address, so a <base href> does not send it to another page.
+    function goTo(part) {
+      try { global.history.pushState(null, '', global.location.pathname + global.location.search + part); } catch (e) { /* a sandboxed page */ }
+    }
+    // Is the start of `node` scrolled out of sight, on the page or in the box that scrolls?
+    function above(node) {
+      var top = 0;
+      for (var p = node.parentElement; p && p !== doc.body; p = p.parentElement) {
+        if (/auto|scroll/.test(global.getComputedStyle(p).overflowY)) { top = Math.max(0, p.getBoundingClientRect().top); break; }
+      }
+      return node.getBoundingClientRect().top < top;
+    }
+
+    function back() {
+      var a = linkOf(current());
+      root.removeAttribute('data-open');
+      if (hash && global.location.hash) goTo('');
+      if (a) a.focus();
+    }
+
+    var ROWS = '.ui-setting, [data-ui-search-item]';
+    function textOf(node, sel) {
+      var n = node && node.querySelector(sel);
+      return n ? n.textContent : '';
+    }
+    // What a row says, without the words of its own buttons and of rows inside it.
+    var ASIDE = '.ui-setting__reset, .ui-setting__status, script, style';
+    function ownText(row) {
+      var parts = [];
+      (function walk(node) {
+        for (var n = node.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType === 3) parts.push(n.nodeValue);
+          else if (n.nodeType === 1 && !n.matches(ASIDE) && !n.matches(ROWS)) walk(n);
+        }
+      })(row);
+      return parts.join(' ').replace(/\s+/g, ' ');
+    }
+    function haystack(row) {
+      var group = row.closest('.ui-settings-group'), pane = row.closest('.ui-settings-pane');
+      var words = [row.getAttribute('data-keywords'), ownText(row),
+        textOf(group, '.ui-settings-group__title'), textOf(pane, '.ui-settings-pane__title')];
+      [].forEach.call(row.querySelectorAll('[aria-label], [placeholder]'), function (n) {
+        if (n.closest(ASIDE) || n.closest(ROWS) !== row) return;
+        words.push(n.getAttribute('aria-label'), n.getAttribute('placeholder'));
+      });
+      return fold(words.join(' '));
+    }
+    function miss(node, on) { if (on) node.setAttribute('data-ui-miss', ''); else node.removeAttribute('data-ui-miss'); }
+
+    function search(text) {
+      var wanted = fold(text).split(/\s+/).filter(Boolean);
+      global.clearTimeout(countTimer);
+      [].forEach.call(root.querySelectorAll('[data-ui-miss]'), function (n) { n.removeAttribute('data-ui-miss'); });
+      if (!wanted.length) {
+        root.removeAttribute('data-searching');
+        opened.forEach(function (d) { d.node.open = false; });
+        opened.forEach(function (d) { if (d.name) d.node.setAttribute('name', d.name); });
+        opened = [];
+        if (none) none.hidden = true;
+        return 0;
+      }
+      root.setAttribute('data-searching', '');
+      var found = 0;
+      function says(words) { return wanted.every(function (w) { return words.indexOf(w) >= 0; }); }
+      panes().forEach(function (pane) {
+        var rows = [].filter.call(pane.querySelectorAll(ROWS), function (row) {
+          return !row.hidden && !(row.closest('[hidden]') && pane.contains(row.closest('[hidden]')));
+        });
+        var hits = rows.filter(function (row) {
+          var own = haystack(row);
+          if (says(own)) return true;
+          // "advanced timeout": one word from the row, the other from the drop-down it is in.
+          var d = row.closest('details');
+          return !!d && wanted.some(function (w) { return own.indexOf(w) >= 0; }) && says(own + ' ' + fold(textOf(d, 'summary')));
+        });
+        // A drop-down's own line says what is in it: when only that line matches, all of it does.
+        [].forEach.call(pane.querySelectorAll('details'), function (d) {
+          if (hits.some(function (h) { return d.contains(h); }) || !says(fold(textOf(d, 'summary')))) return;
+          rows.forEach(function (row) { if (d.contains(row) && hits.indexOf(row) < 0) hits.push(row); });
+        });
+        found += hits.length;
+        function holds(node) { return hits.some(function (h) { return node.contains(h); }); }
+        rows.forEach(function (row) {
+          miss(row, !holds(row) && !hits.some(function (h) { return h.contains(row); }));
+        });
+        // Changes that are not saved yet stay in sight, whatever is searched for.
+        var pending = [].slice.call(pane.querySelectorAll('.ui-savebar:not([hidden])'));
+        // Everything on the way down to a match stays; the rest of the section steps aside.
+        (function trim(node) {
+          [].forEach.call(node.children, function (child) {
+            if (hits.indexOf(child) >= 0 || (child.matches(ROWS) && !holds(child))) return;
+            if (child.matches('.ui-settings-pane__head, .ui-settings-group__title, .ui-savebar, summary')) return;
+            var inside = holds(child);
+            var keep = inside || pending.some(function (b) { return child.contains(b); });
+            miss(child, !keep);
+            if (!keep) return;
+            if (inside && child.tagName === 'DETAILS' && !child.open) {
+              // Drop-downs that share a name close each other: not while they hold matches.
+              opened.push({ node: child, name: child.getAttribute('name') });
+              child.removeAttribute('name');
+              child.open = true;
+            }
+            trim(child);
+          });
+        })(pane);
+        miss(pane, !hits.length && !pending.length);
+        var a = linkOf(pane.id);
+        if (a) miss(a, !hits.length);
+      });
+      if (!none) {
+        none = el('p', 'ui-settings-page__none');
+        main.insertBefore(none, main.firstChild);
+      }
+      none.hidden = found > 0;
+      none.textContent = found ? '' : t('settingsNone', root, { query: String(text).trim() });
+      countTimer = global.setTimeout(function () {
+        announce(found ? t('settingsFound', root, { count: formatNumber(found) }) : none.textContent, root);
+      }, 500);
+      return found;
+    }
+
+    function onInput() { search(input.value); }
+    function onKey(e) {
+      if (e.key === 'Escape' && input.value && !e.isComposing) { e.preventDefault(); e.stopPropagation(); input.value = ''; search(''); }
+    }
+    function onClick(e) {
+      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !e.target.closest) return;
+      var a = e.target.closest('.ui-nav__item');
+      if (a && side.contains(a) && paneFor(target(a))) { e.preventDefault(); show(target(a)); return; }
+      if (e.target.closest('.ui-settings-pane__back')) back();
+    }
+    function onHash() {
+      var id = decode(global.location.hash.slice(1));
+      if (paneFor(id)) { show(id, { history: false }); return; }
+      if (id) return;
+      var from = linkOf(current()), held = main.contains(doc.activeElement);
+      select(home, false);
+      // Back to the list on a narrow page: the focus goes to the line it came from.
+      if (held && from && !main.getClientRects().length) from.focus();
+    }
+    // Someone at work in a section stays in it when the window gets narrow.
+    function onFocus() { if (!root.hasAttribute('data-searching')) root.setAttribute('data-open', ''); }
+    function decode(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
+
+    [].forEach.call(main.querySelectorAll('.ui-settings-pane__back'), function (b) { name(b, 'back'); });
+    if (input) { input.addEventListener('input', onInput); input.addEventListener('keydown', onKey); }
+    root.addEventListener('click', onClick);
+    main.addEventListener('focusin', onFocus);
+    if (hash) {
+      global.addEventListener('popstate', onHash);
+      global.addEventListener('hashchange', onHash);
+    }
+    var first = links().filter(function (a) { return a.getAttribute('aria-current') && a.getAttribute('aria-current') !== 'false'; })[0];
+    home = first && paneFor(target(first)) ? target(first) : panes()[0] ? panes()[0].id : null;
+    var asked = hash ? paneFor(decode(global.location.hash.slice(1))) : null;
+    if (asked) select(asked.node.id, true);
+    else select(home, false);
+    root.setAttribute('data-ui-ready', '');
+    if (asked && asked.node !== asked.pane) show(asked.node.id, { history: false });
+
+    var controller = {
+      show: show,
+      search: function (text) { if (input) input.value = text; return search(text); },
+      current: current,
+      destroy: function () {
+        search('');
+        if (input) { input.removeEventListener('input', onInput); input.removeEventListener('keydown', onKey); }
+        root.removeEventListener('click', onClick);
+        main.removeEventListener('focusin', onFocus);
+        global.removeEventListener('popstate', onHash);
+        global.removeEventListener('hashchange', onHash);
+        root.removeAttribute('data-ui-ready');
+        root.removeAttribute('data-open');
+        if (none) none.remove();
+        if (root.__uiSettingsPage === controller) root.__uiSettingsPage = null;
+      }
+    };
+    root.__uiSettingsPage = controller;
+    return controller;
+  }
+
+  // saveBar(bar, { watch, onSave, onDiscard, guard })
+  //   For fields that save together. `watch` is the form or element that holds them. The bar
+  //   appears when a value differs from the last saved one, counts the changes, and has a
+  //   [data-ui-save] and a [data-ui-discard] button. onSave(changed) may return a promise:
+  //   the bar waits for it, and a rejection keeps the changes and shows its message (a
+  //   request that got no answer at all is said in plain words). Reject when it takes too
+  //   long: until the promise settles the bar waits. Submitting the form saves too.
+  //   Call reset() after filling the fields from script: what they hold then counts as saved.
+  //   Closing the page with unsaved changes asks first, unless guard is false.
+  // Returns { update(), save(), discard(), reset(), dirty(), destroy() }.
+  function saveBar(bar, opts) {
+    var o = opts || {};
+    if (bar.__uiSaveBar) bar.__uiSaveBar.destroy();
+    var watch = o.watch || bar.parentNode;
+    var text = bar.querySelector('.ui-savebar__text');
+    var saveBtn = bar.querySelector('[data-ui-save]');
+    var dropBtn = bar.querySelector('[data-ui-discard]');
+    var saved = [];
+    var busy = false;
+    var plain = false;  // the error shown is this file's own words
+    if (!text) { text = el('span', 'ui-savebar__text'); bar.insertBefore(text, bar.firstChild); }
+
+    function fields() {
+      return [].filter.call(watch.querySelectorAll('input, select, textarea'), function (c) {
+        return !bar.contains(c) && !/^(button|submit|reset|file|hidden|search)$/.test(c.type) && !c.closest('[data-ui-save="off"]');
+      });
+    }
+    // A list with several choices is its whole selection, not the first of them.
+    function read(c) {
+      if (c.type !== 'select-multiple') return readValue(c);
+      return JSON.stringify([].filter.call(c.options, function (x) { return x.selected; }).map(function (x) { return x.value; }));
+    }
+    function write(c, value) {
+      if (c.type !== 'select-multiple') { writeValue(c, value); return; }
+      var on = JSON.parse(value);
+      [].forEach.call(c.options, function (x) { x.selected = on.indexOf(x.value) >= 0; });
+    }
+    // What the page gave a control that came later than the last save.
+    function pageValue(c) {
+      if (c.type === 'checkbox' || c.type === 'radio') return String(c.defaultChecked);
+      if (c.tagName !== 'SELECT') return c.defaultValue;
+      var on = [].filter.call(c.options, function (x) { return x.defaultSelected; });
+      if (c.type === 'select-multiple') return JSON.stringify(on.map(function (x) { return x.value; }));
+      var one = on[on.length - 1] || [].filter.call(c.options, function (x) { return !x.disabled; })[0];
+      return one ? one.value : read(c);
+    }
+    function known(c) {
+      for (var i = 0; i < saved.length; i++) if (saved[i].control === c) return saved[i];
+      return null;
+    }
+    function reset() {
+      saved = fields().map(function (c) { return { control: c, value: read(c) }; });
+      bar.removeAttribute('data-state');
+      update();
+    }
+    function changed() {
+      return fields().filter(function (c) {
+        var k = known(c);
+        if (!k) { k = { control: c, value: pageValue(c) }; saved.push(k); }
+        // One radio group is one change: count the one that is now on.
+        return c.type === 'radio' ? c.checked && k.value !== 'true' : read(c) !== k.value;
+      });
+    }
+    // The bar must not hide the field in use: its parent is told how much room it takes, and a
+    // field it would cover moves up.
+    function clear() {
+      var home = bar.parentElement;
+      if (!home) return;
+      if (bar.hidden) { home.removeAttribute('data-ui-savebar'); home.style.removeProperty('--ui-savebar-room'); return; }
+      home.setAttribute('data-ui-savebar', '');
+      home.style.setProperty('--ui-savebar-room', Math.ceil(bar.offsetHeight + 28) + 'px');
+      var c = doc.activeElement;
+      if (!c || !watch.contains(c) || bar.contains(c)) return;
+      var f = c.getBoundingClientRect(), b = bar.getBoundingClientRect();
+      if (f.bottom > b.top && f.top < b.bottom) c.scrollIntoView({ block: 'nearest' });
+    }
+    function update() {
+      var n = changed().length;
+      if (!n) bar.removeAttribute('data-state');
+      var fresh = bar.hidden && n;
+      bar.hidden = !n;
+      if (n && bar.getAttribute('data-state') !== 'error') text.textContent = t('unsaved', bar, { count: formatNumber(n) });
+      if (fresh) {
+        // A search may have put away the box the bar is in.
+        for (var p = bar.parentElement; p; p = p.parentElement) p.removeAttribute('data-ui-miss');
+        announce(text.textContent, bar);
+      }
+      if (fresh || !n) clear();
+      flag(n);
+      return n;
+    }
+    // On a settings page the list marks the section that holds the changes, so they are not
+    // forgotten in another section.
+    function flag(n) {
+      bar.__uiUnsaved = n;
+      var pane = bar.closest('.ui-settings-pane[id]');
+      var page = pane && pane.closest('.ui-settings-page');
+      if (!page) return;
+      n = 0;
+      [].forEach.call(pane.querySelectorAll('.ui-savebar'), function (b) { n += b.__uiUnsaved || 0; });
+      [].forEach.call(page.querySelectorAll('.ui-nav__item'), function (a) {
+        if ((a.getAttribute('data-pane') || (a.getAttribute('href') || '').replace(/^[^#]*#/, '')) !== pane.id) return;
+        var dot = a.querySelector('.ui-settings-page__unsaved');
+        if (!n) { if (dot) dot.remove(); return; }
+        if (!dot) {
+          dot = el('span', 'ui-settings-page__unsaved');
+          dot.setAttribute('role', 'img');
+          a.appendChild(dot);
+        }
+        dot.setAttribute('aria-label', t('unsaved', bar, { count: formatNumber(n) }));
+      });
+    }
+    // The control, or what is in sight of it when it is in a closed drop-down.
+    function land(c) {
+      var spot = c;
+      for (var d = c.closest('details'); d; d = d.parentNode.closest('details')) {
+        if (!d.open && !(d.querySelector('summary') || d).contains(c)) spot = d.querySelector('summary') || d;
+      }
+      if (!spot.getClientRects().length) {  // a search put it away
+        var page = bar.closest('.ui-settings-page');
+        spot = page && page.querySelector('.ui-search > .ui-input') || spot;
+      }
+      spot.focus();
+    }
+    function lock(on) {
+      busy = on;
+      if (!saveBtn) return;
+      if (on) saveBtn.setAttribute('aria-busy', 'true'); else saveBtn.removeAttribute('aria-busy');
+      if (dropBtn) dropBtn.disabled = on;
+    }
+    function save() {
+      var list = changed();
+      if (busy || !list.length) return Promise.resolve(false);
+      var sent = list.map(function (c) { return { control: c, value: read(c) }; });
+      lock(true);
+      bar.removeAttribute('data-state');
+      text.textContent = t('saving', bar);
+      return new Promise(function (resolve) { resolve(typeof o.onSave === 'function' ? o.onSave(list) : null); }).then(function (ok) {
+        lock(false);
+        if (ok === false) { update(); return false; }  // the app showed the bad fields itself
+        // What was sent is saved; anything typed while it was on its way still counts.
+        sent.forEach(function (s) {
+          if (s.control.type === 'radio') {
+            saved.forEach(function (k) { if (k.control.type === 'radio' && k.control.name === s.control.name) k.value = String(k.control === s.control); });
+          } else known(s.control).value = s.value;
+        });
+        var held = bar.contains(doc.activeElement);
+        if (!update()) {
+          toast(t('saved', bar), { kind: 'success' });
+          if (held && sent[0].control.isConnected) land(sent[0].control);
+        }
+        return true;
+      }, function (err) {
+        lock(false);
+        bar.setAttribute('data-state', 'error');
+        // When nothing answered, or not in time, fetch() has words for programmers.
+        plain = !(err && err.message) || /^(TypeError|TimeoutError|AbortError)$/.test(err.name);
+        text.textContent = plain ? t('notSaved', bar) : err.message;
+        bar.hidden = false;
+        clear();
+        announce(text.textContent, bar);
+        return false;
+      });
+    }
+    function discard() {
+      if (busy) return;
+      var list = changed(), all = saved.slice();
+      all.forEach(function (k) {
+        if (read(k.control) === k.value) return;
+        write(k.control, k.value);
+        validate(k.control, null);
+      });
+      // In a radio group the one that is on again is the one that changed.
+      list = list.map(function (c) {
+        if (c.type !== 'radio') return c;
+        var on = all.filter(function (k) { return k.control.type === 'radio' && k.control.name === c.name && k.control.form === c.form && k.control.checked; })[0];
+        return on ? on.control : c;
+      });
+      list.forEach(function (c) { fire(c, 'input'); fire(c, 'change'); });
+      bar.removeAttribute('data-state');
+      if (typeof o.onDiscard === 'function') o.onDiscard(list);
+      update();
+      if (list[0]) land(list[0]);
+    }
+    function onEdit(e) {
+      if (bar.contains(e.target)) return;
+      bar.removeAttribute('data-state');
+      if (!busy) update();
+    }
+    function onLeave(e) {
+      if (o.guard === false || !watch.isConnected || !changed().length) return;
+      e.preventDefault();
+      e.returnValue = '';
+    }
+
+    // Enter in a field: the page must not load again and take the changes with it.
+    function onSubmit(e) {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      save();
+    }
+    // Browsers send a form on Enter only when it has one field or a submit button.
+    function onEnter(e) {
+      var c = e.target;
+      if (e.key !== 'Enter' || e.isComposing || e.defaultPrevented || bar.contains(c) || c.tagName !== 'INPUT' ||
+        /^(button|submit|reset|image|file|checkbox|radio|search)$/.test(c.type) || c.closest('[data-ui-save="off"]')) return;
+      if (!c.form) { e.preventDefault(); save(); return; }
+      if (!watch.contains(c.form) || c.form.querySelector('button:not([type]), [type="submit"], [type="image"]')) return;
+      e.preventDefault();
+      c.form.requestSubmit();
+    }
+    // The bar's own words, again when the language changes.
+    function speak() {
+      fill(saveBtn, 'save');
+      fill(dropBtn, 'discard');
+      if (busy) text.textContent = t('saving', bar);
+      else if (bar.getAttribute('data-state') !== 'error') update();
+      else if (plain) text.textContent = t('notSaved', bar);
+    }
+
+    if (saveBtn) saveBtn.addEventListener('click', save);
+    if (dropBtn) dropBtn.addEventListener('click', discard);
+    watch.addEventListener('submit', onSubmit);
+    watch.addEventListener('keydown', onEnter);
+    watch.addEventListener('input', onEdit);
+    watch.addEventListener('change', onEdit);
+    global.addEventListener('beforeunload', onLeave);
+    reset();
+    speak();
+    var controller = {
+      update: update, save: save, discard: discard, reset: reset, speak: speak,
+      dirty: function () { return changed().length > 0; },
+      destroy: function () {
+        if (saveBtn) saveBtn.removeEventListener('click', save);
+        if (dropBtn) dropBtn.removeEventListener('click', discard);
+        watch.removeEventListener('input', onEdit);
+        watch.removeEventListener('change', onEdit);
+        watch.removeEventListener('submit', onSubmit);
+        watch.removeEventListener('keydown', onEnter);
+        global.removeEventListener('beforeunload', onLeave);
+        flag(0);
+        if (bar.parentElement) { bar.parentElement.removeAttribute('data-ui-savebar'); bar.parentElement.style.removeProperty('--ui-savebar-room'); }
+        if (bar.__uiSaveBar === controller) bar.__uiSaveBar = null;
+      }
+    };
+    bar.__uiSaveBar = controller;
+    return controller;
+  }
 
   /* ---- Icons and emoji ---------------------------------------------------- */
 
@@ -912,6 +1826,30 @@
     handle.addEventListener('pointercancel', up);
   });
 
+  /* ---- Auto-growing text fields ------------------------------------------- */
+
+  var fieldSizing = !!(global.CSS && global.CSS.supports && global.CSS.supports('field-sizing', 'content'));
+
+  // autosize(textarea): grow the field with its text up to its CSS max-height, where
+  // the browser cannot (field-sizing: content). Returns { update(), destroy() }; a no-op
+  // where CSS does it. init() runs it on .ui-textarea--auto and .ui-composer__input.
+  function autosize(area) {
+    if (!area || area.tagName !== 'TEXTAREA') return { update: function () {}, destroy: function () {} };
+    if (area.__uiAutosize) return area.__uiAutosize;
+    function update() {
+      if (fieldSizing) return;
+      area.style.height = 'auto';
+      area.style.height = area.scrollHeight + (area.offsetHeight - area.clientHeight) + 'px';
+    }
+    area.addEventListener('input', update);
+    update();
+    var c = {
+      update: update,
+      destroy: function () { area.removeEventListener('input', update); area.style.height = ''; area.__uiAutosize = null; }
+    };
+    area.__uiAutosize = c;
+    return c;
+  }
 
   /* ---- Areas that scroll --------------------------------------------------- */
 
@@ -975,7 +1913,7 @@
 
   // A browser cache or a half-finished copy can pair this script with stylesheets of another
   // release, and the page then looks broken for no visible reason. Say so once, in the console.
-  var VERSION = /*@version*/'2.5.0';
+  var VERSION = /*@version*/'2.6.0';
   function checkBundle() {
     if (!VERSION || !global.console || !global.getComputedStyle) return;
     var css = global.getComputedStyle(doc.documentElement);
@@ -1039,6 +1977,12 @@
     return n;
   }
 
+  // still(): less motion is wanted, on this page (UITheme.comfort) or in the system. For what a script moves.
+  function still() {
+    var asked = doc.documentElement.getAttribute('data-motion');
+    return asked === 'reduce' || (asked !== 'full' && !!global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
   // An address a link or a picture may use: anything but one that runs script. The browser skips
   // control characters and blanks in the scheme, so they are taken out before looking.
   function safeUrl(url) {
@@ -1085,7 +2029,18 @@
     for (var i = 0; i < buttons.length; i++) {
       if (!buttons[i].hasAttribute('aria-label') || buttons[i].__uiWord) fill(buttons[i], 'copy');
     }
+    var rows = root.querySelectorAll ? root.querySelectorAll('.ui-setting') : [];
+    for (var j = 0; j < rows.length; j++) {
+      if (rows[j].__uiSetting) words(rows[j]); else setting(rows[j]);
+    }
     if (!root.querySelectorAll) return;
+    var pages = [].slice.call(root.querySelectorAll('.ui-settings-page'));
+    if (root.matches && root.matches('.ui-settings-page')) pages.unshift(root);
+    pages.forEach(function (page) {
+      if (page.__uiSettingsPage) [].forEach.call(page.querySelectorAll('.ui-settings-pane__back'), function (b) { name(b, 'back'); });
+      else settingsPage(page);
+    });
+    [].forEach.call(root.querySelectorAll('.ui-savebar'), function (bar) { if (bar.__uiSaveBar) bar.__uiSaveBar.speak(); });
     var closers = root.querySelectorAll('.ui-dialog__close, .ui-dialog__handle');
     for (var c = 0; c < closers.length; c++) {
       name(closers[c], 'close');
@@ -1094,8 +2049,14 @@
     }
     var clears = root.querySelectorAll('.ui-search__clear');
     for (var q = 0; q < clears.length; q++) name(clears[q], 'clear');
+    if (region) {
+      name(region, 'notifications');
+      [].forEach.call(region.querySelectorAll('.ui-toast__close'), function (b) { name(b, 'dismiss'); });
+    }
     var boxes = root.querySelectorAll('[data-ui-roving]');
     for (var b = 0; b < boxes.length; b++) rove(boxes[b], null);
+    var areas2 = root.querySelectorAll('textarea.ui-textarea--auto, textarea.ui-composer__input');
+    for (var z = 0; z < areas2.length; z++) autosize(areas2[z]);
     var scrollers = [].slice.call(root.querySelectorAll(SCROLLERS));
     if (root.matches && root.matches(SCROLLERS)) scrollers.unshift(root);
     scrollers.forEach(watchScroll);
@@ -1136,10 +2097,19 @@
     confirm: function (arg) { return modal('confirm', arg); },
     alert: function (arg) { return modal('alert', arg); },
     prompt: function (arg) { return modal('prompt', arg); },
+    toast: toast,
+    dismissToast: dismissToast,
+    toastLog: toastLog,
+    autosize: autosize,
     icon: icon,
     iconFor: iconFor,
     icons: icons,
     copy: copy,
+    validate: validate,
+    setting: setting,
+    settingState: settingState,
+    settingsPage: settingsPage,
+    saveBar: saveBar,
     announce: announce,
     part: part,
     parts: partFiles,
@@ -1148,6 +2118,7 @@
     wire: wire,
     node: build,
     safeUrl: safeUrl,
+    still: still,
     keep: keep,
     t: t,
     strings: strings,

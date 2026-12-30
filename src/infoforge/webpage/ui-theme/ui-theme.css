@@ -1,7 +1,7 @@
-/* GENERATED theme tokens: ThemeForge 2.5.0, drop-in bundle (ui-theme/).
+/* GENERATED theme tokens: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 56b22d70af80b32e */
+   body sha256: 58664d748e2ace13 */
 /* ============================================================================
    theme-base.css — the token contract, Purple (the base theme), and the
    theme-agnostic element layer.
@@ -3124,9 +3124,10 @@
    When the system asks for more contrast, lines take the control-edge
    strength, the quietest text tier steps up to the secondary one, the focus
    ring is 3px and glass turns opaque. Placed after every theme block, so it
-   wins over them. */
+   wins over them. html[data-contrast="more"] is the same as a person's choice
+   for this app; "standard" keeps the theme as it is against the system. */
 @media (prefers-contrast: more) {
-  :root, [data-palette] {
+  html:not([data-contrast="standard"]), html:not([data-contrast="standard"]) [data-palette] {
     --border-subtle: var(--border-strong);
     --border: var(--border-strong);
     --divider: var(--border-strong);
@@ -3139,6 +3140,19 @@
     --glass-3: var(--surface-1);
     --backdrop-blur: 0px;
   }
+}
+html[data-contrast="more"], html[data-contrast="more"] [data-palette] {
+  --border-subtle: var(--border-strong);
+  --border: var(--border-strong);
+  --divider: var(--border-strong);
+  --glass-stroke: var(--border-strong);
+  --text-tertiary: var(--text-secondary);
+  --icon-stroke: 2.5;
+  --focus-ring-width: 3px;
+  --glass-1: var(--surface-2);
+  --glass-2: var(--surface-2);
+  --glass-3: var(--surface-1);
+  --backdrop-blur: 0px;
 }
 
 /* ---- Reduced transparency — every theme ----
@@ -3164,7 +3178,7 @@ html[data-transparency="reduce"], html[data-transparency="reduce"] [data-palette
    Every duration 0 and no travel, so a component that animates with the
    tokens changes state at once and keeps its meaning. */
 @media (prefers-reduced-motion: reduce) {
-  :root, [data-palette] {
+  html:not([data-motion="full"]), html:not([data-motion="full"]) [data-palette] {
     --dur-instant: 0ms; --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms;
     --dur-deliberate: 0ms; --dur-exit: 0ms; --motion-shift: 0;
   }
@@ -3198,7 +3212,10 @@ html[data-motion="reduce"], html[data-motion="reduce"] [data-palette] {
 /* ---- Reading comfort ----
    html[data-reading="comfort"]: larger body text, more line and word
    spacing, for people who read more easily with room (a comfort setting,
-   not a treatment; no special typeface). */
+   not a treatment; no special typeface).
+   The rest are a person's own choices, one attribute each, set by
+   UITheme.comfort() before the first paint. Everything is in rem, so the size
+   of the root scales the whole page, on top of the browser's own text size. */
 html[data-reading="comfort"] {
   --fs-base: 1.0625rem;
   --step-0: clamp(1.0625rem, 1rem + 0.2vw, 1.1875rem);
@@ -3206,6 +3223,64 @@ html[data-reading="comfort"] {
   --lh-relaxed: 1.9;
   --ws-base: 0.12em;
 }
+html[data-text-size="small"]   { font-size: 87.5%; }
+html[data-text-size="large"]   { font-size: 112.5%; }
+html[data-text-size="larger"]  { font-size: 125%; }
+html[data-text-size="largest"] { font-size: 150%; }
+
+html[data-line-spacing="tight"] { --lh-snug: 1.2;  --lh-base: 1.4; --lh-relaxed: 1.5; }
+html[data-line-spacing="wide"]  { --lh-snug: 1.45; --lh-base: 1.8; --lh-relaxed: 1.95; }
+html[data-line-spacing="wider"] { --lh-snug: 1.6;  --lh-base: 2.1; --lh-relaxed: 2.25; }
+html[data-line-spacing] .ui-markdown { line-height: var(--lh-relaxed); }
+
+/* The distances between and inside things, with a person's density. */
+html[data-spacing="compact"] {
+  --space-1: 3px;  --space-2: 6px;  --space-3: 9px;  --space-4: 12px;
+  --space-5: 18px; --space-6: 24px; --space-7: 36px; --space-8: 48px;
+}
+html[data-spacing="spacious"] {
+  --space-1: 5px;  --space-2: 10px; --space-3: 15px; --space-4: 20px;
+  --space-5: 30px; --space-6: 40px; --space-7: 60px; --space-8: 80px;
+}
+
+/* Fonts the device has, so nothing is loaded. "easy": wide, open letters that are hard to
+   mix up (I l 1, b d), set a little apart; where the device has no such font (Android), the
+   spacing alone. Atkinson Hyperlegible is used where a person installed it.
+   The languages below set their fonts on every element, so these do too. */
+html[data-font="easy"], html[data-font="easy"] [data-palette] {
+  --font-sans: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Verdana, 'DejaVu Sans', 'Noto Sans', 'Trebuchet MS', sans-serif;
+  --font-serif: var(--font-sans);
+  --font-display: var(--font-sans);
+}
+html[data-font="easy"] { --ls-base: 0.02em; --ls-tight: 0; --ls-snug: 0; --ws-base: 0.1em; }
+html[data-font="dyslexic"], html[data-font="dyslexic"] [data-palette], html[data-font="dyslexic"]:lang(ar), html[data-font="dyslexic"] :lang(ar) {
+  --font-sans: OpenDyslexic, sans-serif;
+  --font-serif: var(--font-sans);
+  --font-display: var(--font-sans);
+}
+html[data-font="system"], html[data-font="system"] [data-palette] {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: var(--font-sans);
+  --font-display: var(--font-sans);
+}
+html[data-font="serif"], html[data-font="serif"] [data-palette] {
+  --font-sans: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, 'Noto Serif', serif;
+  --font-serif: var(--font-sans);
+  --font-display: var(--font-sans);
+}
+html[data-font="easy"]:lang(ja), html[data-font="easy"] :lang(ja) {
+  --font-sans: 'BIZ UDPGothic', 'UD Digi Kyokasho NP-R', 'Hiragino Maru Gothic ProN', 'Noto Sans JP', sans-serif;
+}
+html[data-font="serif"]:lang(ja), html[data-font="serif"] :lang(ja) {
+  --font-sans: 'Hiragino Mincho ProN', 'Yu Mincho', 'BIZ UDPMincho', 'Noto Serif JP', serif;
+}
+html[data-font="serif"]:lang(zh), html[data-font="serif"] :lang(zh) {
+  --font-sans: 'Songti SC', SimSun, 'Noto Serif SC', serif;
+}
+html[data-font="serif"]:lang(ar), html[data-font="serif"] :lang(ar) {
+  --font-sans: 'Noto Naskh Arabic', 'Traditional Arabic', 'Geeza Pro', 'Times New Roman', serif;
+}
+html[data-font="easy"]:lang(ar), html[data-font="easy"] :lang(ar) { --ls-base: 0; }
 
 
-:root { --ui-file-theme: "2.5.0"; }
+:root { --ui-file-theme: "2.6.0"; }

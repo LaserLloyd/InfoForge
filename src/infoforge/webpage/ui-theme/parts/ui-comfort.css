@@ -1,0 +1,37 @@
+/* GENERATED part ui-comfort.css: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
+   https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
+   folder (python ui-theme/update.py) and keep app styles in the app.
+   body sha256: 4f03fcac2e7be387 */
+/* ui-comfort.css: the settings of ui-comfort.js (optional part of ThemeForge). Directions: docs/parts/comfort.md
+   What the choices do to a page is in ui-theme.css: this is only how they are chosen. */
+
+.ui-comfort { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.ui-comfort__sample { display: flex; flex-direction: column; gap: var(--space-2); }
+.ui-comfort__sample > p { margin: 0; }
+.ui-comfort__words { max-width: 62ch; line-height: var(--lh-base); }
+.ui-comfort__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-1); }
+.ui-comfort__more > .ui-btn { pointer-events: none; }
+.ui-comfort__reset { align-self: flex-start; }
+
+.ui-comfort__row > .ui-setting__control { flex: 0 1 auto; }
+.ui-comfort__choices { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-sunken); }
+.ui-comfort__choice { position: relative; display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; min-height: var(--control-h-sm); padding: 2px var(--space-3); border-radius: max(calc(var(--radius-control) - 3px), 2px); color: var(--text-secondary); font-size: var(--fs-label); text-align: center; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+.ui-comfort__choice > input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ui-comfort__choice:hover { color: var(--text-primary); }
+.ui-comfort__choice:has(:checked) { background: var(--selected); color: var(--on-selected); font-weight: var(--fw-semibold); }
+.ui-comfort__choice:has(:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
+
+/* A choice looks like what it does. Sizes in px: they are not to grow with the choice. */
+[data-comfort="text"] > [data-value="small"] { font-size: 12px; }
+[data-comfort="text"] > [data-value="auto"] { font-size: 13.5px; }
+[data-comfort="text"] > [data-value="large"] { font-size: 15px; }
+[data-comfort="text"] > [data-value="larger"] { font-size: 17px; }
+[data-comfort="text"] > [data-value="largest"] { font-size: 20px; }
+[data-comfort="font"] > [data-value="easy"] { font-family: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Verdana, 'DejaVu Sans', 'Noto Sans', 'Trebuchet MS', sans-serif; letter-spacing: .02em; }
+[data-comfort="font"] > [data-value="dyslexic"] { font-family: OpenDyslexic, sans-serif; }
+[data-comfort="font"] > [data-value="system"] { font-family: system-ui, sans-serif; }
+[data-comfort="font"] > [data-value="serif"] { font-family: Charter, Georgia, 'Noto Serif', serif; }
+
+@media (forced-colors: active) { .ui-comfort__choice:has(:checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+
+:root { --ui-file-comfort: "2.6.0"; }

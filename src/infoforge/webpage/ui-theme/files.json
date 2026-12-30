@@ -1,12 +1,28 @@
 {
   "name": "ThemeForge",
-  "version": "2.5.0",
-  "hash": "ff504d7cf632",
+  "version": "2.6.0",
+  "hash": "dd2ab713a729",
   "repo": "LaserLloyd/ThemeForge",
   "parts": {
     "core": {
       "needs": [],
       "use": "themes, buttons, fields, lists, dialogs, menus, toasts, settings"
+    },
+    "themes": {
+      "needs": [],
+      "use": "choosing a theme from small live pictures, matching the system, trying one on"
+    },
+    "comfort": {
+      "needs": [],
+      "use": "settings for text size, line spacing, font, density, contrast and motion, on every page before it is drawn"
+    },
+    "colour": {
+      "needs": [],
+      "use": "a theme from one colour that people make for themselves, kept on the device; a card for it in the part themes"
+    },
+    "pages": {
+      "needs": [],
+      "use": "views and pages that slide or fade into each other, a row that grows into its page"
     },
     "layers": {
       "needs": [],
@@ -50,6 +66,22 @@
       ],
       "use": "a drop-down with search, pictures, several at once, free text, choices from a server"
     },
+    "dates": {
+      "needs": [
+        "layers"
+      ],
+      "use": "days, times, months and weeks in fields one can type in, a span of two days, a calendar, the hours of a week"
+    },
+    "tables": {
+      "needs": [
+        "layers",
+        "lists",
+        "menus",
+        "select",
+        "dates"
+      ],
+      "use": "tables with search, filters, columns to move and resize, rows to choose, open and edit, groups, totals, any number of rows"
+    },
     "picker": {
       "needs": [
         "layers",
@@ -73,6 +105,21 @@
     "waits": {
       "needs": [],
       "use": "what to show while something takes time: thinking, drafting, loading, queued"
+    },
+    "thinking": {
+      "needs": [],
+      "use": "a model's reasoning told apart from its answer, whatever marks it uses, and the box it is shown in"
+    },
+    "markdown": {
+      "needs": [
+        "thinking"
+      ],
+      "vendor": [
+        "marked",
+        "dompurify",
+        "highlight"
+      ],
+      "use": "the text of a message: Markdown, role play or your own rules, drawn steadily while it arrives"
     },
     "chat": {
       "needs": [
@@ -113,6 +160,12 @@
       ],
       "use": "eleven more characters for the stage: owl, penguin, tortoise, bee, bat, octopus, lobster, duck, cat, dog, robot"
     },
+    "faces": {
+      "needs": [
+        "stage"
+      ],
+      "use": "eleven characters made from pictures: people in photos, drawings, pets, a robot, a monster"
+    },
     "scenes": {
       "needs": [
         "stage"
@@ -136,13 +189,28 @@
       "needs": [
         "stage"
       ],
-      "use": "make such a character from one picture, with or without an image service"
+      "use": "make such a character from any picture: a photo, a drawing, an animal"
+    },
+    "talk": {
+      "needs": [
+        "stage"
+      ],
+      "use": "characters that say a script, alone or in conversation, saved as a video"
+    },
+    "finder": {
+      "needs": [],
+      "vendor": [
+        "face-finder",
+        "pet-finder"
+      ],
+      "use": "find the face in a picture, in the browser: eyes, brows, mouth, chin, and what is background"
     }
   },
   "packs": {
     "chat": {
       "parts": [
         "chat",
+        "markdown",
         "waits",
         "menus",
         "viewer",
@@ -160,12 +228,36 @@
     },
     "data": {
       "parts": [
-        "lists",
+        "tables",
         "select",
+        "dates",
         "live",
         "panes"
       ],
-      "use": "tables, drop-downs, logs and jobs side by side"
+      "use": "tables, drop-downs, dates, logs and jobs side by side"
+    },
+    "characters": {
+      "parts": [
+        "stage",
+        "faces",
+        "rigs",
+        "animals",
+        "scenes",
+        "talk",
+        "maker",
+        "finder",
+        "files"
+      ],
+      "use": "characters that talk, and making one from any picture"
+    },
+    "look": {
+      "parts": [
+        "themes",
+        "colour",
+        "comfort",
+        "pages"
+      ],
+      "use": "how the app looks, reads and moves: themes, text, motion, pages that slide"
     }
   },
   "pieces": {
@@ -233,28 +325,50 @@
     }
   },
   "files": {
-    "VERSION": "6b3bdbe378e6e0c922bbe6250aa01212e1c3f5585862ec526367a21e76186c90",
+    "VERSION": "e193f65e0837d2f947b7e162a50004f00610fe94b275716a0e692ca1937004af",
+    "icons.svg": "148eac6fdc6ba43e21aaed9d47aa31b0856d15d106ea991747f7cf2e5ce3d5b7",
+    "parts/colour.md": "95ec7ae377d06dbd8ab540489a1492c8beb60b0181c5fe95905f6ff990c55cbf",
+    "parts/comfort.md": "5bd37fd3e8628a13ac0c385fcf2c36b7d881b92a2f630143060eee537950dc4d",
     "parts/core.md": "cda00f00f53d7d290dcfe6b68de0560554a0837b803a66abf9308dbc0eedaed4",
-    "parts/index.md": "c0c7b25b4bfae771d384f6847bed484769b87286274c14c222659bc40b6e5509",
-    "ui-components.css": "977b6a1bc2284076ef57e5806d0c5ae86615fb4c0694d54f44931fd1508cfc98",
-    "ui-components.js": "4749318356c0f2149b5fb5f2d1cb06f5eda4411a3f9afc409c5f14fff0330b3a",
-    "ui-theme-base.css": "4701b172a1b5a77535a42b6e29ee2c40b045d4905dea775c79c6f9a94ea9861f",
-    "ui-theme.css": "863db3b756653a23244e6536c3b38c49c8b8ce62e5c8743c864069edde789472",
-    "ui-theme.js": "3aa3a5c851500508e1488939f495004b2f7b513986a0360a5ccb7e0cb2270298"
+    "parts/index.md": "d5bf1cd94691184282a203930e4881e9cb64e645e2412a68eb4566418b039906",
+    "parts/pages.md": "262fe814b1cb250357391d40b87f955b2ab58e89c7b1a41fda773da1bea1c514",
+    "parts/themes.md": "99077efc3abc352b9224bbd27681a71a0d9aa7c651b8a406edff0d93a7ae0652",
+    "parts/ui-colour.css": "6211b344012f563049b2f62ae0ee3f84dc0c51fc1bb2069e57078c11b1e0d8d7",
+    "parts/ui-colour.js": "3c5c22096a70d4c8dc4c5f7d36a11ae956f8791f3edfb5d223d6aedccad6a4b2",
+    "parts/ui-comfort.css": "353c21d26bc958daaffe1719eecc114e613ab0033d981aff376edc7ea48e129e",
+    "parts/ui-comfort.js": "dfbb90a6a0cb15c8138cfddc9d74493a4eb5188aa6723efbc9f5953b6e9a1ede",
+    "parts/ui-pages.css": "b10f95cd9bf3b8ada3d81e18ba2a91ae2e4dd3e89a17083b7fdc25a88a9a3aff",
+    "parts/ui-pages.js": "8f2a2bcbacd738eb6f0612d1aa803b73293a1b67372f0b222160478438e168b4",
+    "parts/ui-themes.css": "0c97443239c56a8a2da0808c99cf6715a948e16861ee6981bb06df9bcf3da6bb",
+    "parts/ui-themes.js": "49f4f5ffa2a27a75746f08466d42722cdeebc4c93e1ad9d792b230bc0b3af4c4",
+    "ui-components.css": "2c65506c4c79b87ec9122fb413924a82c5e6b1c69ffcfa5973bd2a845dc794f5",
+    "ui-components.js": "cc037a33ee56af427c2744f55ef8253ec0a7b636deb61e1898c09f30ba0b95e9",
+    "ui-theme-base.css": "fa89297b17e9bffc7649d8c98d47d4907e165f22f34eca7a1f018c00f77867e1",
+    "ui-theme.css": "641d1c523e8377dd23455320c6b949a5672bed78f9777b613d69d3c4af763163",
+    "ui-theme.js": "72fa15450725678d0ff336715745dd056fa0e2c2a5dde741cf779d08a1e12d60"
   },
   "core": [
     "copy",
-    "dialogs"
+    "dialogs",
+    "fields",
+    "settings",
+    "toasts"
   ],
   "subset": {
     "adapters": [],
     "files": [
+      "icons.svg",
       "ui-components.css",
       "ui-components.js",
       "ui-theme-base.css",
       "ui-theme.css",
       "ui-theme.js"
     ],
-    "parts": []
+    "parts": [
+      "colour",
+      "comfort",
+      "pages",
+      "themes"
+    ]
   }
 }

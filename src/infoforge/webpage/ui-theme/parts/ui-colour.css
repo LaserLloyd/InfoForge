@@ -1,0 +1,15 @@
+/* GENERATED part ui-colour.css: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
+   https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
+   folder (python ui-theme/update.py) and keep app styles in the app.
+   body sha256: a85765fe8948dfc0 */
+/* ui-colour.css: the settings of ui-colour.js (optional part of ThemeForge). Directions: docs/parts/colour.md */
+
+.ui-colour { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.ui-colour .ui-colour__control { flex: 0 1 auto; }
+.ui-colour__field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ui-colour__pick { flex: none; width: var(--control-h-md); height: var(--control-h-md); padding: 3px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface-input); cursor: pointer; }
+.ui-colour__pick:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
+.ui-colour__code { width: 8.5em; font-family: var(--font-mono); }
+.ui-colour__forget { align-self: flex-start; }
+
+:root { --ui-file-colour: "2.6.0"; }
