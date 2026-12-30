@@ -107,14 +107,11 @@ function withLinks(answer, sources, linked) {
 }
 
 function copyButton(data) {
-  if (!navigator.clipboard) return null;      // no secure page: the text can still be selected
   const copy = button('Copy answer', async () => {
     const from = data.sources.filter(s => data.cited.includes(s.title)).map(s => `${s.title} (${s.archive}, ${month(s.archive_date)})`);
-    try {
-      await navigator.clipboard.writeText(`${data.answer}\n\nFrom: ${from.join('; ')}`);
-      copy.textContent = 'Copied';
-      say('Copied.');
-    } catch { copy.textContent = 'Could not copy'; }
+    const copied = await UIComponents.copy(`${data.answer}\n\nFrom: ${from.join('; ')}`);      // over plain http too
+    copy.textContent = copied ? 'Copied' : 'Could not copy';
+    if (copied) say('Copied.');
     setTimeout(() => { copy.textContent = 'Copy answer'; }, 2000);
   });
   return copy;
@@ -318,12 +315,6 @@ function openSettings() {
 }
 $('open-settings').addEventListener('click', openSettings);
 $('see-library').addEventListener('click', openSettings);
-$('close-settings').addEventListener('click', () => settings.close());
-settings.addEventListener('click', event => {       // a press beside the dialog closes it
-  if (event.target !== settings) return;
-  const at = settings.getBoundingClientRect();
-  if (event.clientX < at.left || event.clientX > at.right || event.clientY < at.top || event.clientY > at.bottom) settings.close();
-});
 
 // ---- the library and the model: shown, never changed from here
 const LOOK = { good: 'ui-badge--success', bad: 'ui-badge--danger', plain: '' };

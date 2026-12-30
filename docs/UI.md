@@ -11,7 +11,7 @@ One page, the reader: it asks a question, lists the passages and shows the writt
 | The themes in the list | `settings` in `forgeui.json` and the first `<script>` in `index.html`; a test compares them |
 
 - `web.py` serves every script and stylesheet in `ui-theme/`. A new one needs only its tag in `index.html`.
-- The page takes ThemeForge's look but not its component script (104 KB): it needs three small things from it, and `app.js` has them (Saved, a press beside the window closes it, close button).
+- From ThemeForge's component script the page takes two pieces (`core` in `forgeui.json`): closing the Settings window by its cross or a press beside it, and copying.
 - The page policy allows no inline script and nothing from another host.
 - Text from articles, questions and models goes in as text, never as markup; a test refuses `innerHTML`.
 - An article is its own page with InfoForge's bar on top, white in every theme, because archives bring their own colours.
