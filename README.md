@@ -109,6 +109,7 @@ MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; 
 
 ## Recent updates
 
+- **2026-12-31:** The reader page's Settings now show the themes as pictures you can try on, and let you make one from a colour of your own. Text size, font, spacing, contrast and motion can be set there too.
 - **2026-12-30:** Copy answer now also works when you open the reader page from another device over plain http, where the button used to be missing.
 - **2026-12-24:** In the reader page's Settings, each switch now shows a tick when it is on and a cross when it is off, so you can read its state without relying on colour.
 - **2026-12-24:** The reader page has one Settings window: the theme, whether an answer is written, and the state of the library and the model with a Check now button. While an answer is being written the page says how long it has taken and offers Stop, and a written answer can be copied with its sources. Going back from an article shows the results at once and the same answer finishes, instead of asking the model again.

@@ -267,6 +267,9 @@ function fromAddress() {
 }
 let reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';    // then ask afresh
 
+/** From the question to its articles and back: the box to ask in glides to its new place. */
+const change = (type, show) => UIComponents.transition(show, { type, shared: document.querySelector('.ask') });
+
 $('form').addEventListener('submit', event => {
   event.preventDefault();
   const question = input.value.trim();
@@ -275,12 +278,12 @@ $('form').addEventListener('submit', event => {
   if (location.pathname + location.search !== address) history.pushState(null, '', address);
   if (matchMedia('(pointer: coarse)').matches) input.blur();      // puts the phone's keyboard away
   if (shown?.question === question && (running || !shown.found)) return;      // Enter pressed twice or held: it is on its way
-  run(question);
+  change('forward', () => { run(question); });
 });
 $('new').addEventListener('click', event => {
   event.preventDefault();
   history.pushState(null, '', '/');
-  fromAddress();
+  change('back', fromAddress);
   loadStatus().catch(() => {});
 });
 addEventListener('popstate', () => { reloaded = false; fromAddress(); });
@@ -306,7 +309,6 @@ function saved(name) {
   clearTimeout(mark.timer);
   mark.timer = setTimeout(() => { mark.textContent = ''; }, 2500);
 }
-$('theme').addEventListener('change', () => saved('theme'));
 
 const settings = $('settings');
 function openSettings() {
@@ -314,7 +316,7 @@ function openSettings() {
   loadStatus().catch(() => showState([stateRow('Library', ['InfoForge is not answering. Is it still running?'], 'bad', 'Not answering')]));
 }
 $('open-settings').addEventListener('click', openSettings);
-$('see-library').addEventListener('click', openSettings);
+$('see-library').addEventListener('click', () => { openSettings(); $('set-library').scrollIntoView(); });
 
 // ---- the library and the model: shown, never changed from here
 const LOOK = { good: 'ui-badge--success', bad: 'ui-badge--danger', plain: '' };

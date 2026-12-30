@@ -45,6 +45,7 @@ main { padding-block: clamp(var(--space-5), 14dvh, 9rem) calc(var(--space-6) + e
 .fine { color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
 #settings section + section { margin-top: var(--space-5); }
+#settings .reading { padding: var(--space-3); }
 #settings h3 { margin-bottom: var(--space-2); }
 #settings .ui-dialog__header { align-items: center; margin-bottom: var(--space-3); }
 #settings .ui-dialog__close { width: 44px; height: 44px; margin-block: 0; }

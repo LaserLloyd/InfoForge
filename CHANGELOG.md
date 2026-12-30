@@ -8,6 +8,10 @@ since 2.0.0.
 ## [Unreleased]
 
 ### Added
+- Settings on the reader page shows the themes as small pictures; pointing at one tries it on. A theme can be made from a colour of
+  your own, and "Match system" takes one theme for day and one for night.
+- Text size, font, line spacing, density, contrast and motion can be set for this browser, in the same window.
+- The page glides from the question to the articles and back; not for people who asked for less motion.
 - The reader page has one Settings window: the theme, whether an answer is written, and the state of
   the library and the model with **Check now**. It replaces the footer with the theme list and the
   separate "Library status" window.

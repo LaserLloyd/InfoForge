@@ -9,9 +9,17 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/ui-theme/ui-theme-base.css">
 <link rel="stylesheet" href="/ui-theme/ui-components.css">
+<link rel="stylesheet" href="/ui-theme/parts/ui-themes.css">
+<link rel="stylesheet" href="/ui-theme/parts/ui-colour.css">
+<link rel="stylesheet" href="/ui-theme/parts/ui-comfort.css">
+<link rel="stylesheet" href="/ui-theme/parts/ui-pages.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/ui-theme/ui-theme.css">
 <script src="/ui-theme/ui-components.js" defer></script>
+<script src="/ui-theme/parts/ui-themes.js" defer></script>
+<script src="/ui-theme/parts/ui-colour.js" defer></script>
+<script src="/ui-theme/parts/ui-comfort.js" defer></script>
+<script src="/ui-theme/parts/ui-pages.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -51,15 +59,8 @@
     <button class="ui-dialog__close" type="button" aria-label="Close settings"></button>
   </div>
   <section aria-labelledby="set-page">
-    <h3 id="set-page">This browser</h3>
+    <h3 id="set-page">Answers</h3>
     <div class="ui-settings">
-      <div class="ui-setting">
-        <div class="ui-setting__text">
-          <div class="ui-setting__label"><label for="theme">Theme</label> <span class="saved" role="status" data-saved="theme"></span></div>
-          <p class="ui-setting__desc" id="theme-desc">Match system follows the light or dark setting of this device.</p>
-        </div>
-        <div class="ui-setting__control"><select class="ui-select" id="theme" data-ui-theme-picker aria-describedby="theme-desc"></select></div>
-      </div>
       <div class="ui-setting">
         <div class="ui-setting__text">
           <div class="ui-setting__label"><label for="write-default">Write an answer from the articles</label> <span class="saved" role="status" data-saved="write"></span></div>
@@ -68,6 +69,16 @@
         <div class="ui-setting__control"><input type="checkbox" role="switch" class="ui-switch" id="write-default" data-write aria-describedby="write-desc" checked></div>
       </div>
     </div>
+  </section>
+  <section aria-labelledby="set-theme">
+    <h3 id="set-theme">Theme</h3>
+    <div data-ui-themes data-picture="page" data-try></div>
+  </section>
+  <section>
+    <details class="ui-details">
+      <summary>Text size, font, spacing and motion</summary>
+      <div class="reading" data-ui-comfort></div>
+    </details>
   </section>
   <section aria-labelledby="set-library">
     <div class="group__head">

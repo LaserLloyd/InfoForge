@@ -271,7 +271,7 @@ def test_colours_come_from_the_theme_only():
 def test_the_settings_window_holds_what_the_footer_held():
     page = _file("index.html")
     window = page[page.index('id="settings"'):]
-    assert "data-ui-theme-picker" in window and 'id="check"' in window
+    assert "data-ui-themes" in window and "data-ui-comfort" in window and 'id="check"' in window
     assert page.count("data-write") == 2       # beside the question and in the settings
 
 
