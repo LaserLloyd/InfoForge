@@ -1,7 +1,7 @@
-/* GENERATED part ui-pages.css: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
+/* GENERATED part ui-pages.css: ThemeForge 2.6.1, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: b913737f38dd8d33 */
+   body sha256: 455c66e5a2252ed0 */
 /* ui-pages.css: how views and pages change (optional part of ThemeForge). Directions: docs/parts/pages.md
    data-ui-going on <html> is the way (forward, back, fade), data-ui-within says that only the part marked
    data-ui-view moves and the rest of the page stands still. */
@@ -54,4 +54,4 @@ html[data-motion="reduce"]::view-transition-group(*), html[data-motion="reduce"]
   html:not([data-motion="full"])::view-transition-group(*), html:not([data-motion="full"])::view-transition-old(*), html:not([data-motion="full"])::view-transition-new(*) { animation: none !important; }
 }
 
-:root { --ui-file-pages: "2.6.0"; }
+:root { --ui-file-pages: "2.6.1"; }

@@ -18,10 +18,10 @@ One page, the reader: it asks a question, lists the passages and shows the writt
 
 Try it: `uv run infoforge web`, with `kiwix-serve` running. Test it: `uv run pytest -q tests/test_web.py`.
 
-<!-- themeforge:start 2.6.0, generated: change ThemeForge, not this -->
+<!-- themeforge:start 2.6.1, generated: change ThemeForge, not this -->
 ## Shared parts in this repository
 
-Copied from ThemeForge 2.6.0 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
+Copied from ThemeForge 2.6.1 into `src/infoforge/webpage/ui-theme/`. **Never edit files there.**
 
 | Part | Use it for | Directions |
 |---|---|---|
@@ -40,5 +40,5 @@ Its `ui-components.js` holds the base, `copy`, `dialogs`, `fields`, `settings`, 
 - Colours, sizes and order on the page: only the `var(--...)` names in `core.md`.
 - Wrong in a shared part? Fix it in ThemeForge, then refresh. Needed only here? This app's own files.
 - `python scripts/themeforge/check.py`: finds a copied file that was edited, is missing or is out of date.
-- Update: `python -m forgeui refresh <this folder>` from a ThemeForge checkout. Undo: revert that one commit. `forgeui.lock.json` says what is here.
+- Update: `python -m forgeui refresh <this folder>` from a ThemeForge checkout or the installed package. Undo: revert that one commit. `forgeui.lock.json` says what is here.
 <!-- themeforge:end -->

@@ -1,7 +1,7 @@
-/* GENERATED part ui-colour.js: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
+/* GENERATED part ui-colour.js: ThemeForge 2.6.1, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 36df845444e1a26e */
+   body sha256: e8958f0cc21a6d30 */
 /* ui-colour.js: a theme from the person's own colour (optional part of ThemeForge; needs ui-theme.js and
    ui-components.js). Directions: docs/parts/colour.md
 
@@ -254,5 +254,5 @@
   UI.wire('[data-ui-colour]', (host) => { if (!host.__uiColour) ownColour(host); });
   // A gallery that was drawn before this file came gets its card now.
   doc.querySelectorAll('.ui-themes').forEach((host) => { if (host.__uiThemes) host.__uiThemes.update(); });
-  UI.part('colour', /*@version*/'2.6.0', true);
+  UI.part('colour', /*@version*/'2.6.1', true);
 })(window);

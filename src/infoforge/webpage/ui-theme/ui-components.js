@@ -1,7 +1,7 @@
-/* GENERATED component helpers: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
+/* GENERATED component helpers: ThemeForge 2.6.1, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: c7b0a53616a0a0ec */
+   body sha256: a37fb80379679e60 */
 /* ============================================================================
    ui-components.js — behaviour for the component layer (optional) · ThemeForge
    ----------------------------------------------------------------------------
@@ -184,6 +184,12 @@
     ownBlackNote: 'For the dark side. On an OLED screen black pixels are off.',
     ownForget: 'Remove this theme',
     // the part gallery
+    // the part lanes
+    // the part composer
+    // the part voice
+    // the part diff
+    // the part approvals
+    // the part reactions
     // the part compare
     // the part crop
     // the charts part
@@ -690,9 +696,33 @@
     return d.offsetHeight > 0 && d.offsetTop + d.offsetHeight >= doc.documentElement.clientHeight - 2;
   }
 
+  // A bar at the bottom of the page (.ui-tabbar, or what is marked data-ui-bottom, such as a
+  // composer) keeps its place: toasts stand above it, also when it comes, goes or grows meanwhile.
+  var bars = null;
+  function lift() {
+    var high = doc.documentElement.clientHeight, up = 0;
+    if (region.parentNode === doc.body) {
+      Array.prototype.forEach.call(doc.querySelectorAll('.ui-tabbar, [data-ui-bottom]'), function (bar) {
+        var r = bar.getBoundingClientRect();
+        if (r.height && r.top < high && r.bottom > high - 32) up = Math.max(up, high - r.top);
+      });
+    }
+    region.style.setProperty('--ui-toasts-lift', Math.round(up) + 'px');
+  }
+  function watchBars(on) {
+    if (bars) { bars.disconnect(); bars = null; global.removeEventListener('resize', lift); }
+    if (!on) return;
+    lift();
+    global.addEventListener('resize', lift);
+    if (!global.ResizeObserver) return;
+    bars = new global.ResizeObserver(lift);
+    Array.prototype.forEach.call(doc.querySelectorAll('.ui-tabbar, [data-ui-bottom]'), function (bar) { bars.observe(bar); });
+  }
+
   function placeRegion(host) {
     if (region.parentNode !== host) host.appendChild(region);
     if (isSheet(host)) region.setAttribute('data-ui-at', 'top'); else region.removeAttribute('data-ui-at');
+    lift();
     showRegion();
   }
 
@@ -758,6 +788,7 @@
       if (wasFocused && node.__uiReturn && node.__uiReturn.isConnected) {
         try { node.__uiReturn.focus(); } catch (e) { /* gone */ }
       }
+      if (region && !region.firstElementChild) watchBars(false);
       if (region && !region.firstElementChild && canPopover) {
         try { region.hidePopover(); } catch (e) { /* already hidden */ }
       }
@@ -802,6 +833,7 @@
     }
     node.__uiReturn = doc.activeElement;
     host.appendChild(node);
+    watchBars(true);
     announce(String(message == null ? '' : message) + (action ? ' ' + action.label : ''), host);
     var entry = { message: String(message == null ? '' : message), kind: kind || 'info', time: Date.now() };
     log.push(entry);
@@ -1917,7 +1949,7 @@
 
   // A browser cache or a half-finished copy can pair this script with stylesheets of another
   // release, and the page then looks broken for no visible reason. Say so once, in the console.
-  var VERSION = /*@version*/'2.6.0';
+  var VERSION = /*@version*/'2.6.1';
   function checkBundle() {
     if (!VERSION || !global.console || !global.getComputedStyle) return;
     var css = global.getComputedStyle(doc.documentElement);
