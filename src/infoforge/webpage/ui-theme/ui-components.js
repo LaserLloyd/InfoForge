@@ -1,7 +1,7 @@
 /* GENERATED component helpers: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 76031dab604c4349 */
+   body sha256: c7b0a53616a0a0ec */
 /* ============================================================================
    ui-components.js — behaviour for the component layer (optional) · ThemeForge
    ----------------------------------------------------------------------------
@@ -182,7 +182,11 @@
     ownSoft: 'Soft',
     ownBlack: 'True black',
     ownBlackNote: 'For the dark side. On an OLED screen black pixels are off.',
-    ownForget: 'Remove this theme'
+    ownForget: 'Remove this theme',
+    // the part gallery
+    // the part compare
+    // the part crop
+    // the charts part
   };
   // The languages in locales/ besides English (a test compares them with the folder).
   var SHIPPED = ['ar', 'de', 'es', 'fr', 'ja', 'pt', 'zh'];

@@ -1,7 +1,7 @@
 /* GENERATED theme runtime: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 2990144288ba6354 */
+   body sha256: dc5624176e4f3c15 */
 /* ============================================================================
    ui-theme.js — the theme runtime · ThemeForge
    ----------------------------------------------------------------------------
@@ -781,7 +781,7 @@
     if (asked === 'reduce' || (asked !== 'full' && global.matchMedia('(prefers-reduced-motion: reduce)').matches)) { moving.skipTransition(); return; }
     share(true);
     root.setAttribute('data-ui-going', way);
-    root.toggleAttribute('data-ui-within', !!doc.querySelector('[data-ui-view]'));
+    root.toggleAttribute('data-ui-within', !!doc.querySelector('[data-ui-view=""]:not(a)'));
     moving.finished.then(function () {
       share(false);
       root.removeAttribute('data-ui-going');

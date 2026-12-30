@@ -1,7 +1,7 @@
 /* GENERATED part ui-pages.css: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: d8efe86f325b7543 */
+   body sha256: b913737f38dd8d33 */
 /* ui-pages.css: how views and pages change (optional part of ThemeForge). Directions: docs/parts/pages.md
    data-ui-going on <html> is the way (forward, back, fade), data-ui-within says that only the part marked
    data-ui-view moves and the rest of the page stands still. */
@@ -12,7 +12,7 @@ html { --ui-page-shift: 32px; --ui-page-way: 1; --ui-page-from: calc(var(--ui-pa
 html:dir(rtl) { --ui-page-way: -1; }
 @media (max-width: 640px) { html { --ui-page-shift: 22vw; } }
 html[data-ui-going="back"] { --ui-page-from: calc(var(--ui-page-shift) * var(--ui-page-way) * -1); }
-[data-ui-view] { view-transition-name: ui-view; }
+[data-ui-view=""]:not(a) { view-transition-name: ui-view; }
 
 /* What is pressed meanwhile reaches the page. */
 html::view-transition { background: var(--surface-0); pointer-events: none; }

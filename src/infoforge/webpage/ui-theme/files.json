@@ -1,7 +1,7 @@
 {
   "name": "ThemeForge",
   "version": "2.6.0",
-  "hash": "dd2ab713a729",
+  "hash": "b8aa5530b1f0",
   "repo": "LaserLloyd/ThemeForge",
   "parts": {
     "core": {
@@ -39,6 +39,26 @@
         "layers"
       ],
       "use": "any file full screen: pictures and video with swipe and zoom, sound, PDF, your own views, a card for the rest"
+    },
+    "gallery": {
+      "needs": [
+        "layers",
+        "viewer"
+      ],
+      "use": "a grid of pictures, videos and files: loads as you scroll, opens in the viewer, choosing several, days, a strip"
+    },
+    "compare": {
+      "needs": [
+        "layers",
+        "viewer"
+      ],
+      "use": "two pictures or videos against each other: a divider, side by side, see-through, by turns, what differs"
+    },
+    "crop": {
+      "needs": [
+        "layers"
+      ],
+      "use": "cut, turn, straighten and flip a picture, light and colours, a painted mask; a file field that crops"
     },
     "menus": {
       "needs": [],
@@ -81,6 +101,10 @@
         "dates"
       ],
       "use": "tables with search, filters, columns to move and resize, rows to choose, open and edit, groups, totals, any number of rows"
+    },
+    "charts": {
+      "needs": [],
+      "use": "bars, lines, small trend lines, gauges, rings and maps of heat, from numbers or from a table"
     },
     "picker": {
       "needs": [
@@ -220,11 +244,14 @@
     },
     "files": {
       "parts": [
+        "gallery",
+        "compare",
+        "crop",
         "viewer",
         "files",
         "lists"
       ],
-      "use": "an app full of files: drop, sort, look at anything"
+      "use": "an app full of files: drop, sort, a grid of pictures, look at anything"
     },
     "data": {
       "parts": [
@@ -232,9 +259,10 @@
         "select",
         "dates",
         "live",
-        "panes"
+        "panes",
+        "charts"
       ],
-      "use": "tables, drop-downs, dates, logs and jobs side by side"
+      "use": "tables, charts, drop-downs, dates, logs and jobs side by side"
     },
     "characters": {
       "parts": [
@@ -325,27 +353,27 @@
     }
   },
   "files": {
-    "VERSION": "e193f65e0837d2f947b7e162a50004f00610fe94b275716a0e692ca1937004af",
+    "VERSION": "5ce84f3e65efe81c48b861b4b5ecc880cb0ccd2b67e95cf6da0994640c64d8f1",
     "icons.svg": "148eac6fdc6ba43e21aaed9d47aa31b0856d15d106ea991747f7cf2e5ce3d5b7",
     "parts/colour.md": "95ec7ae377d06dbd8ab540489a1492c8beb60b0181c5fe95905f6ff990c55cbf",
     "parts/comfort.md": "5bd37fd3e8628a13ac0c385fcf2c36b7d881b92a2f630143060eee537950dc4d",
     "parts/core.md": "cda00f00f53d7d290dcfe6b68de0560554a0837b803a66abf9308dbc0eedaed4",
-    "parts/index.md": "d5bf1cd94691184282a203930e4881e9cb64e645e2412a68eb4566418b039906",
-    "parts/pages.md": "262fe814b1cb250357391d40b87f955b2ab58e89c7b1a41fda773da1bea1c514",
+    "parts/index.md": "122ef55ceb45c6c22f77fcb90d4b7218ebd9d67085dcfcaee9294ec9f7ab0c84",
+    "parts/pages.md": "9c609ed9ac6a7abd6e7acbe07d0fcefe614ddaf765afb9f314eb47bd369143cf",
     "parts/themes.md": "99077efc3abc352b9224bbd27681a71a0d9aa7c651b8a406edff0d93a7ae0652",
     "parts/ui-colour.css": "6211b344012f563049b2f62ae0ee3f84dc0c51fc1bb2069e57078c11b1e0d8d7",
-    "parts/ui-colour.js": "3c5c22096a70d4c8dc4c5f7d36a11ae956f8791f3edfb5d223d6aedccad6a4b2",
+    "parts/ui-colour.js": "91fa92bc3e2075db03b01a44d2dd9091f983e6ee070d36ab57b9bf5d854c2131",
     "parts/ui-comfort.css": "353c21d26bc958daaffe1719eecc114e613ab0033d981aff376edc7ea48e129e",
     "parts/ui-comfort.js": "dfbb90a6a0cb15c8138cfddc9d74493a4eb5188aa6723efbc9f5953b6e9a1ede",
-    "parts/ui-pages.css": "b10f95cd9bf3b8ada3d81e18ba2a91ae2e4dd3e89a17083b7fdc25a88a9a3aff",
-    "parts/ui-pages.js": "8f2a2bcbacd738eb6f0612d1aa803b73293a1b67372f0b222160478438e168b4",
+    "parts/ui-pages.css": "d3d2698ff4f41f25431bfc6f70f0359e76cdf4f60fe833970c5b1570716e5021",
+    "parts/ui-pages.js": "3cc87e173b2a645df86f71effde45a3011f86bffe3ca3d0edbd29176efc62ee3",
     "parts/ui-themes.css": "0c97443239c56a8a2da0808c99cf6715a948e16861ee6981bb06df9bcf3da6bb",
     "parts/ui-themes.js": "49f4f5ffa2a27a75746f08466d42722cdeebc4c93e1ad9d792b230bc0b3af4c4",
     "ui-components.css": "2c65506c4c79b87ec9122fb413924a82c5e6b1c69ffcfa5973bd2a845dc794f5",
-    "ui-components.js": "cc037a33ee56af427c2744f55ef8253ec0a7b636deb61e1898c09f30ba0b95e9",
+    "ui-components.js": "645f6134f06bb6c8115bb08d4d8a700cca2bc35c2c06582e1dd14e6a65182edc",
     "ui-theme-base.css": "fa89297b17e9bffc7649d8c98d47d4907e165f22f34eca7a1f018c00f77867e1",
-    "ui-theme.css": "641d1c523e8377dd23455320c6b949a5672bed78f9777b613d69d3c4af763163",
-    "ui-theme.js": "72fa15450725678d0ff336715745dd056fa0e2c2a5dde741cf779d08a1e12d60"
+    "ui-theme.css": "fcb96c788a9d27060fe7f962b64ee82477c50d3a3405661edceb74bbf6936716",
+    "ui-theme.js": "ff07fb3ad38ddb7e2c6c4b8ec6185f3f9a874557ef2475a6cdf980f92e11d2db"
   },
   "core": [
     "copy",

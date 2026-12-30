@@ -1,7 +1,7 @@
 /* GENERATED part ui-pages.js: ThemeForge 2.6.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: eb761e21c9d0f52e */
+   body sha256: 4ebb5b405833b542 */
 /* ui-pages.js: views and pages that slide or fade into each other (optional part of ThemeForge; needs
    ui-components.js). Directions: docs/parts/pages.md
 
@@ -45,7 +45,7 @@
       return { changed, finished: changed.then(() => {}, () => {}), skip() {} };
     }
     const run = ++count, list = pairs(shared);
-    const view = within || doc.querySelector('[data-ui-view]');
+    const view = within || doc.querySelector('[data-ui-view=""]:not(a)');
     const had = view ? view.style.viewTransitionName : '';
     if (view) view.style.viewTransitionName = 'ui-view';
     root.setAttribute('data-ui-going', type);

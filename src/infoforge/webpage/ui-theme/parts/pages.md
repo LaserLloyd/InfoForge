@@ -15,7 +15,7 @@ UIComponents.transition(() => show('job'), { shared: { picture: [thumb, () => bi
 |---|---|---|
 | `type` | `forward`, `back`, `fade`; right to left turns the direction round | the way of the Back or Forward button while the page answers `popstate`, else `fade` |
 | `shared` | what becomes what: `[before, after]`, one element that is on both sides, or several by name; a function is asked after the change. `picture` fills its box, everything else keeps its size | |
-| `within` | the part of the page that moves; the rest stands still | the element with `data-ui-view` |
+| `within` | the part of the page that moves; the rest stands still | the element with `data-ui-view` (without a value) |
 
 Returns `{ changed, finished, skip() }`: `changed` is what your function returned (it may be async), once it has run. **It runs a moment later**, when the
 browser has its picture of the old view, so wait for `changed` before you use the new one. A second call finishes the first.
