@@ -1,7 +1,7 @@
 /* GENERATED component helpers: ThemeForge 2.5.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: eda85e8a75388dc7 */
+   body sha256: b1c55dc40971cd5e */
 /* ============================================================================
    ui-components.js — behaviour for the component layer (optional) · ThemeForge
    ----------------------------------------------------------------------------
@@ -124,6 +124,8 @@
     // the windows part
     // the viewer part
     menu: 'Menu',
+    // the select part
+    // the picker, files, live, forms, board and other parts
     // the update part
   };
   // The languages in locales/ besides English (a test compares them with the folder).

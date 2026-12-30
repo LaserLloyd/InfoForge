@@ -1,7 +1,7 @@
 {
   "name": "ThemeForge",
   "version": "2.5.0",
-  "hash": "780ffb24c335",
+  "hash": "ff504d7cf632",
   "repo": "LaserLloyd/ThemeForge",
   "parts": {
     "core": {
@@ -43,6 +43,12 @@
         "layers"
       ],
       "use": "lists put in order by dragging, tables that sort and filter"
+    },
+    "select": {
+      "needs": [
+        "layers"
+      ],
+      "use": "a drop-down with search, pictures, several at once, free text, choices from a server"
     },
     "picker": {
       "needs": [
@@ -155,10 +161,11 @@
     "data": {
       "parts": [
         "lists",
+        "select",
         "live",
         "panes"
       ],
-      "use": "tables, logs and jobs side by side"
+      "use": "tables, drop-downs, logs and jobs side by side"
     }
   },
   "pieces": {
@@ -226,11 +233,11 @@
     }
   },
   "files": {
-    "VERSION": "25a35c46c4a14ebe068c43f0f75b2f475e809ea3b326f062cc55cc9f0cf7adcc",
+    "VERSION": "6b3bdbe378e6e0c922bbe6250aa01212e1c3f5585862ec526367a21e76186c90",
     "parts/core.md": "cda00f00f53d7d290dcfe6b68de0560554a0837b803a66abf9308dbc0eedaed4",
-    "parts/index.md": "612072e61a1c22c3a3185d8fd7474dcb0a15d17f5df5f73da504b4c448380ff8",
+    "parts/index.md": "c0c7b25b4bfae771d384f6847bed484769b87286274c14c222659bc40b6e5509",
     "ui-components.css": "977b6a1bc2284076ef57e5806d0c5ae86615fb4c0694d54f44931fd1508cfc98",
-    "ui-components.js": "c8cfeb334707741697b87a19f021a738fca587a366879db1bc9e472d63b51486",
+    "ui-components.js": "4749318356c0f2149b5fb5f2d1cb06f5eda4411a3f9afc409c5f14fff0330b3a",
     "ui-theme-base.css": "4701b172a1b5a77535a42b6e29ee2c40b045d4905dea775c79c6f9a94ea9861f",
     "ui-theme.css": "863db3b756653a23244e6536c3b38c49c8b8ce62e5c8743c864069edde789472",
     "ui-theme.js": "3aa3a5c851500508e1488939f495004b2f7b513986a0360a5ccb7e0cb2270298"
