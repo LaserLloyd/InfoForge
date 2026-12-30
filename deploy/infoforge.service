@@ -3,7 +3,6 @@
 # This unit owns the kiwix-serve container's lifecycle, nothing else: the CLI
 # (`infoforge ask`) talks to the container over HTTP and needs no daemon.
 Description=InfoForge kiwix-serve (offline knowledge base for grounded answers)
-After=default.target
 
 [Service]
 # oneshot + RemainAfterExit: `serve start` returns as soon as the container is
