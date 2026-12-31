@@ -109,6 +109,7 @@ MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; 
 
 ## Recent updates
 
+- **2026-12-31:** The interface kit is on its release 2.6.2: in a list one can type in, Enter takes the choice and nothing else.
 - **2026-12-31:** The reader page's Settings now show the themes as pictures you can try on, and let you make one from a colour of your own. Text size, font, spacing, contrast and motion can be set there too.
 - **2026-12-30:** Copy answer now also works when you open the reader page from another device over plain http, where the button used to be missing.
 - **2026-12-24:** In the reader page's Settings, each switch now shows a tick when it is on and a cross when it is off, so you can read its state without relying on colour.
