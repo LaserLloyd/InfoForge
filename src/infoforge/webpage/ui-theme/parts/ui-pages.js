@@ -1,8 +1,8 @@
-/* GENERATED part ui-pages.js: ThemeForge 2.6.2, drop-in bundle (ui-theme/).
-   https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
+/* GENERATED part ui-pages.js: CoreForge 3.0.0, drop-in bundle (ui-theme/).
+   https://github.com/LaserLloyd/CoreForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: e59cc9ebef408519 */
-/* ui-pages.js: views and pages that slide or fade into each other (optional part of ThemeForge; needs
+   body sha256: 7078e0fd5e673a63 */
+/* ui-pages.js: views and pages that slide or fade into each other (optional part of CoreForge; needs
    ui-components.js). Directions: docs/parts/pages.md
 
      UIComponents.transition(() => show('job'), { type: 'forward', shared: [row, () => heading] });
@@ -74,5 +74,5 @@
   });
 
   UI.transition = transition;
-  UI.part('pages', /*@version*/'2.6.2', true);
+  UI.part('pages', /*@version*/'3.0.0', true);
 })(window);

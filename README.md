@@ -100,7 +100,7 @@ Use Perplexity when you are connected and need current information. Use Gemini N
 <!-- themeforge:start -->
 ## Interface
 
-The look, the controls and some of the scripts come from [ThemeForge](https://github.com/LaserLloyd/ThemeForge) and are committed here, so nothing has to be downloaded. How the interface works and how to change it: [docs/UI.md](docs/UI.md).
+The look, the controls and some of the scripts come from [CoreForge](https://github.com/LaserLloyd/CoreForge) and are committed here, so nothing has to be downloaded. How the interface works and how to change it: [docs/UI.md](docs/UI.md).
 <!-- themeforge:end -->
 
 ## License and contact

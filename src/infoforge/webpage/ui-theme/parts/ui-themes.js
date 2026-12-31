@@ -1,8 +1,8 @@
-/* GENERATED part ui-themes.js: ThemeForge 2.6.2, drop-in bundle (ui-theme/).
-   https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
+/* GENERATED part ui-themes.js: CoreForge 3.0.0, drop-in bundle (ui-theme/).
+   https://github.com/LaserLloyd/CoreForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 705220695601c064 */
-/* ui-themes.js: choosing a theme from pictures of them (optional part of ThemeForge; needs ui-theme.js and
+   body sha256: 146374fb7cee8795 */
+/* ui-themes.js: choosing a theme from pictures of them (optional part of CoreForge; needs ui-theme.js and
    ui-components.js). Directions: docs/parts/themes.md
 
      <div data-ui-themes></div>
@@ -166,6 +166,8 @@
       if (there) more.open = true;
       mark();
     });
+    // A choice that repaints nothing (from the system's theme to that same theme by name) is no change of colour.
+    const offChoice = T.onChoice(mark);
     draw();
 
     return (host.__uiThemes = {
@@ -175,7 +177,7 @@
         if (o.try) T.preview();
         Object.keys(heard).forEach((type) => host.removeEventListener(type, heard[type]));
         doc.removeEventListener('ui-strings', draw);
-        off(); if (ownRoom) ownRoom.__uiColour.destroy();
+        off(); offChoice(); if (ownRoom) ownRoom.__uiColour.destroy();
         host.replaceChildren(); host.classList.remove('ui-themes'); host.removeAttribute('role'); host.removeAttribute('aria-label');
         host.__uiThemes = null;
       }
@@ -192,5 +194,5 @@
       more: d.more === 'false' ? false : list(d.more), system: d.system === undefined ? undefined : d.system !== 'false', own: d.own !== 'false'
     });
   });
-  UI.part('themes', /*@version*/'2.6.2', true);
+  UI.part('themes', /*@version*/'3.0.0', true);
 })(window);

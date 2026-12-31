@@ -31,4 +31,4 @@ no inline style: a strict Content-Security-Policy allows it.
 
 **Only the colours:** `UIComponents.colourTheme('#c2410c', { name: 'Acme', second, black, corners })` returns the dark and the light theme with
 all their tokens; `UIComponents.colourTheme.css(themes, '#c2410c')` is the stylesheet. It is what `python -m forgeui theme` writes, to
-the letter; for the app's own brand use that command, not this part ([THEMES.md](https://github.com/LaserLloyd/ThemeForge/blob/main/docs/THEMES.md)).
+the letter; for the app's own brand use that command, not this part ([THEMES.md](https://github.com/LaserLloyd/CoreForge/blob/main/docs/THEMES.md)).

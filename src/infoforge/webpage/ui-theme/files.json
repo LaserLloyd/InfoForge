@@ -1,8 +1,8 @@
 {
-  "name": "ThemeForge",
-  "version": "2.6.2",
-  "hash": "2afed7defea6",
-  "repo": "LaserLloyd/ThemeForge",
+  "name": "CoreForge",
+  "version": "3.0.0",
+  "hash": "b9871ae68291",
+  "repo": "LaserLloyd/CoreForge",
   "parts": {
     "core": {
       "needs": [],
@@ -260,11 +260,21 @@
       ],
       "use": "mouth shapes read from the voice itself, for speech without word timings"
     },
+    "hearing": {
+      "needs": [
+        "stage"
+      ],
+      "use": "mouth shapes heard in a voice by a small network, for a clip without times or a live voice"
+    },
     "maker": {
       "needs": [
         "stage"
       ],
       "use": "make such a character from any picture: a photo, a drawing, an animal"
+    },
+    "painter": {
+      "needs": [],
+      "use": "ask an image service for a picture: OpenAI's shape, MiniMax, a workflow server, or your own address"
     },
     "talk": {
       "needs": [
@@ -330,6 +340,7 @@
         "talk",
         "maker",
         "finder",
+        "painter",
         "files"
       ],
       "use": "characters that talk, and making one from any picture"
@@ -409,27 +420,27 @@
     }
   },
   "files": {
-    "VERSION": "4ffac58bed6cfe3c4bc350460d9dd95efd470875a9fd6d0e4cdba9a35b5a4251",
-    "icons.svg": "d39ce6a66a5f264ff7df770b9ef815b79aaaf20999ae7dd53c1667fc974ccfa5",
-    "parts/colour.md": "95ec7ae377d06dbd8ab540489a1492c8beb60b0181c5fe95905f6ff990c55cbf",
+    "VERSION": "accda62471e7ea6341bf18d83ffd071358390e8f7a0e8ed672662c9a3a2c99af",
+    "icons.svg": "73675c3673bde938db78d392da34b112c1887e479a6b71870a63c9c1d8eb08bf",
+    "parts/colour.md": "176e6b0921cdb2834306f0e9bc752e543a4fc5706eeda1043c634f5cd97ef8da",
     "parts/comfort.md": "5bd37fd3e8628a13ac0c385fcf2c36b7d881b92a2f630143060eee537950dc4d",
-    "parts/core.md": "a5233a4e34e1dc64669364aa4c259464e91a61a52e7afb1596df97b6392468fb",
-    "parts/index.md": "86c6a41df39e1d9ead6aea9832711c38aba9324dc1755c7e0d49a92f94cffb2d",
+    "parts/core.md": "f89ebd6abed87dbcaf639dee6949ba9aadd2719cfc86adfa668328398b02dd18",
+    "parts/index.md": "312d35377d68b199f08c5950e1c4f9fd9d0a9c6fcafb44176bed694e033e72f6",
     "parts/pages.md": "9c609ed9ac6a7abd6e7acbe07d0fcefe614ddaf765afb9f314eb47bd369143cf",
     "parts/themes.md": "99077efc3abc352b9224bbd27681a71a0d9aa7c651b8a406edff0d93a7ae0652",
-    "parts/ui-colour.css": "414af4dc64e72475eb3a58ffaf3195d7abcee81dfd493931df2f8329eb4ae03e",
-    "parts/ui-colour.js": "598af28b8b9331e9ea5aac5d06091c47d7d5714059a38852f91d101c0e268ff9",
-    "parts/ui-comfort.css": "18a6d2aa77e0979b6bae0ef813c787ce551fd2772009b79e6126a6420d0411f9",
-    "parts/ui-comfort.js": "6afa47838f59f3a33f6fa7d918aae8c8ae11f62a242a1d62fadcc89cfe2f3fd6",
-    "parts/ui-pages.css": "e4764324294f051db28ca69f2e12df79cb1d59d09e52eab71d6f1995b1df8fe2",
-    "parts/ui-pages.js": "963bc3f3ac5232ce4afc4bb4eff6fcff2196761543833b034fc1f3dd01d35d11",
-    "parts/ui-themes.css": "de7bd3ea877247f5b997b32a9de562049f6c138baae5759dd22a1ed19eb5bcd8",
-    "parts/ui-themes.js": "8f2a07e4b1ba1f2d5b1db3c39fa12fe42936b3a9964f8d5dcc32e4bd12d2125b",
-    "ui-components.css": "e21c081741d191b79fd041b782048da8c389170d1b41a9fdd67217816cbac2b4",
-    "ui-components.js": "79c757b1d79c227a0f92de90ff3ad5012eed659ccef983ce4c4bafcf9c3b4d7f",
-    "ui-theme-base.css": "1e8edb311ca845ee54cd6b100a574c61348b6ae59ef8dcbfb7c052abe18269af",
-    "ui-theme.css": "c29d7fa9db90de8a45b2e38dc1aabfaec656ba11695aea8823a7bb27c40b40de",
-    "ui-theme.js": "231e83f2eb81ca86a5ef902761caa02f2029c708b14c17ebcdabba76caa37dd4"
+    "parts/ui-colour.css": "4685028113c93fd2d58fd5d677fc2aaac5564d8dddc91915775c9ce77c3a80d7",
+    "parts/ui-colour.js": "78a1e28a68454e1b93936f2642e94eddb712da727c148782d6c606af0d284aac",
+    "parts/ui-comfort.css": "394f29250900810280e3662618ceea32be887e5b0ca0bd89b0190c12b5e62805",
+    "parts/ui-comfort.js": "421134d6497d0bb316ae6883de1faac36d5f1e6585c544ebaaa1914d63462ad7",
+    "parts/ui-pages.css": "c39ae6d8c6a302aad73ea45fbcb3084e22ecfb596c7fcd507bf5e41ee6054682",
+    "parts/ui-pages.js": "f684c312434f19b94092cc66c9290371927994d4f8039ae18457674e2fbcdf96",
+    "parts/ui-themes.css": "ce8995439a384ef7850a9ba462ac18ae6683affe942cd5ce7c6b51971c19853f",
+    "parts/ui-themes.js": "c1d569b75325cc8448a8ecb6b927a279ffef2d2a9622ef5c51043177fa479f36",
+    "ui-components.css": "a0763b5f4f37771516401c38ea7cdadf4ef49510f8a37b1d5eddf0a39e4a07cf",
+    "ui-components.js": "f76041acad78966c0a8bc7fd002f015b36e1f1159f08b6214e1118c82f9e72f0",
+    "ui-theme-base.css": "e043f1ee36fd39876da350e0cacf75daeb72c96d48b820b7eb5ff8f3e69a0430",
+    "ui-theme.css": "c74ab54033382c697c3406467c9c7e80af97dd6a61d5d217ed7c4c6b005d9d4a",
+    "ui-theme.js": "b9121f51190129f5a10f3d8bb4252cc9101aadcb76c91d4f5db29ed629b3129b"
   },
   "core": [
     "copy",
