@@ -109,7 +109,7 @@ MIT No Attribution ([MIT-0](LICENSE)). Retrieved content keeps its own licence; 
 
 ## Recent updates
 
-- **2027-01-01:** The interface kit is now called CoreForge (3.0). The page looks and works as before.
+- **2027-01-01:** The interface kit is now called CoreForge (3.0). The name and the cross of the Settings window stay in view while it scrolls, so it can be closed from anywhere.
 - **2026-12-31:** The interface kit is on its release 2.6.2: in a list one can type in, Enter takes the choice and nothing else.
 - **2026-12-31:** The reader page's Settings now show the themes as pictures you can try on, and let you make one from a colour of your own. Text size, font, spacing, contrast and motion can be set there too.
 - **2026-12-30:** Copy answer now also works when you open the reader page from another device over plain http, where the button used to be missing.

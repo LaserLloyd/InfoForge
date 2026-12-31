@@ -21,6 +21,8 @@ since 2.0.0.
   question is used for that link only; it is neither logged nor sent to kiwix-serve.
 
 ### Changed
+- The Settings window keeps its title and its close button in view while it scrolls. On a phone they used to scroll away.
+- The shared interface parts come from CoreForge 3.0, the new name of the kit.
 - Going back from an article shows the results at once. The page used to ask the model the same
   question again. The last eight results are kept in the tab (`sessionStorage`) and go when it is
   closed; reloading the page asks afresh.
