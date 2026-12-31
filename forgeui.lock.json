@@ -1,10 +1,10 @@
 {
   "note": "Written by python -m forgeui refresh. Do not edit.",
   "version": "3.0.0",
-  "commit": "352bce0561db",
+  "commit": "44b42913287d",
   "kind": "dev",
-  "date": "2027-01-01T00:32:11+09:00",
-  "hash": "b9871ae68291",
+  "date": "2027-01-01T02:17:07+09:00",
+  "hash": "29178a4b2729",
   "parts": [
     "core",
     "themes",
@@ -17,9 +17,9 @@
   ],
   "files": {
     "scripts/themeforge/check.py": "c51e244c62a0f7b58ec377c031316917a00c17de8506c710dc37f71d5a0fb90b",
-    "src/infoforge/webpage/ui-theme/VERSION": "accda62471e7ea6341bf18d83ffd071358390e8f7a0e8ed672662c9a3a2c99af",
+    "src/infoforge/webpage/ui-theme/VERSION": "1b99832f3eb23b6134d7f83188e79be7239f87ccaa57d4ad10a7ed0c35dc4379",
     "src/infoforge/webpage/ui-theme/app.json": "b416854141d794f1c8eee48140f86f8422bd8df28dc453306cbff43ff6b4536b",
-    "src/infoforge/webpage/ui-theme/files.json": "43c45d4c3ee553d134a64b06fbb75f4368f7c10b9694a2b207cdbaea92601d16",
+    "src/infoforge/webpage/ui-theme/files.json": "de4a11a6e62c9d60259329ac3048de7fff9ddf07846dc7048802e23e057acde8",
     "src/infoforge/webpage/ui-theme/icons.svg": "73675c3673bde938db78d392da34b112c1887e479a6b71870a63c9c1d8eb08bf",
     "src/infoforge/webpage/ui-theme/parts/colour.md": "176e6b0921cdb2834306f0e9bc752e543a4fc5706eeda1043c634f5cd97ef8da",
     "src/infoforge/webpage/ui-theme/parts/comfort.md": "5bd37fd3e8628a13ac0c385fcf2c36b7d881b92a2f630143060eee537950dc4d",
@@ -35,8 +35,8 @@
     "src/infoforge/webpage/ui-theme/parts/ui-pages.js": "f684c312434f19b94092cc66c9290371927994d4f8039ae18457674e2fbcdf96",
     "src/infoforge/webpage/ui-theme/parts/ui-themes.css": "ce8995439a384ef7850a9ba462ac18ae6683affe942cd5ce7c6b51971c19853f",
     "src/infoforge/webpage/ui-theme/parts/ui-themes.js": "c1d569b75325cc8448a8ecb6b927a279ffef2d2a9622ef5c51043177fa479f36",
-    "src/infoforge/webpage/ui-theme/ui-components.css": "a0763b5f4f37771516401c38ea7cdadf4ef49510f8a37b1d5eddf0a39e4a07cf",
-    "src/infoforge/webpage/ui-theme/ui-components.js": "f76041acad78966c0a8bc7fd002f015b36e1f1159f08b6214e1118c82f9e72f0",
+    "src/infoforge/webpage/ui-theme/ui-components.css": "8e8937f687f7c879a29f3a42db6e13c2e673f467d3c7bfd8fef6fb43a52855e8",
+    "src/infoforge/webpage/ui-theme/ui-components.js": "335bba5242c613f56044ce0db291a262d30c68745c02a3a153bc6534f9d390a6",
     "src/infoforge/webpage/ui-theme/ui-theme-base.css": "e043f1ee36fd39876da350e0cacf75daeb72c96d48b820b7eb5ff8f3e69a0430",
     "src/infoforge/webpage/ui-theme/ui-theme.css": "c74ab54033382c697c3406467c9c7e80af97dd6a61d5d217ed7c4c6b005d9d4a",
     "src/infoforge/webpage/ui-theme/ui-theme.js": "b9121f51190129f5a10f3d8bb4252cc9101aadcb76c91d4f5db29ed629b3129b"

@@ -1,7 +1,7 @@
 /* GENERATED component layer: CoreForge 3.0.0, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/CoreForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 3a41b4145d87e5bb */
+   body sha256: 7292719f5ab090e0 */
 /* ============================================================================
    components.css — the component layer. Theme-agnostic.
    ----------------------------------------------------------------------------
@@ -2003,11 +2003,14 @@ dialog.ui-dialog:not([open])::backdrop { opacity: 0; }
 .ui-settings-pane__back { display: none; }
 /* Close settings: one place on every settings page, at the end of its first line, and it stays
    there while the page scrolls. */
-.ui-settings-page__close {
+.ui-settings-page > .ui-settings-page__close {
   order: 9;
   position: sticky;
   top: var(--ui-settings-top, 0px);
   z-index: var(--z-sticky);
+}
+/* The button itself. In a bar of the app's own (a window's header) it is an ordinary button there. */
+.ui-settings-page__close {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -2139,7 +2142,7 @@ dialog.ui-dialog:not([open])::backdrop { opacity: 0; }
   [data-ui-ready]:not([data-searching]) .ui-settings-pane__desc { grid-column: 1 / -1; }
   .ui-savebar > .ui-btn { flex: 1 1 auto; }
   /* One column: the close button keeps its corner, and the headings leave it room. */
-  .ui-settings-page__close { position: absolute; top: 0; inset-inline-end: 0; }
+  .ui-settings-page > .ui-settings-page__close { position: absolute; top: 0; inset-inline-end: 0; }
   [data-ui-closable] :is(.ui-settings-page__title, .ui-settings-pane__head) { padding-inline-end: calc(var(--control-h-sm) + var(--space-2)); }
   /* Controls take the whole line, so nothing is squeezed; a switch still sits at the end. */
   .ui-setting__control:not(:has(> :is(.ui-switch, .ui-check > .ui-switch))) { flex: 1 1 100%; }
