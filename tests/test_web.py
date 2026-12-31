@@ -286,7 +286,7 @@ def test_every_file_the_page_names_is_served(site):
 
 
 def test_the_page_starts_with_the_themes_the_copy_was_made_for():
-    """forgeui.json names the themes; a refresh checks that the new ThemeForge still has them."""
+    """forgeui.json names the themes; a refresh checks that the new kit still has them."""
     manifest = Path(__file__).parent.parent / "forgeui.json"
     chosen = json.loads(manifest.read_text("utf-8"))["settings"]
     head = _file("index.html")
