@@ -1,7 +1,7 @@
-/* GENERATED part ui-pages.js: ThemeForge 2.6.1, drop-in bundle (ui-theme/).
+/* GENERATED part ui-pages.js: ThemeForge 2.6.2, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: 20ac2982565127ff */
+   body sha256: e59cc9ebef408519 */
 /* ui-pages.js: views and pages that slide or fade into each other (optional part of ThemeForge; needs
    ui-components.js). Directions: docs/parts/pages.md
 
@@ -74,5 +74,5 @@
   });
 
   UI.transition = transition;
-  UI.part('pages', /*@version*/'2.6.1', true);
+  UI.part('pages', /*@version*/'2.6.2', true);
 })(window);

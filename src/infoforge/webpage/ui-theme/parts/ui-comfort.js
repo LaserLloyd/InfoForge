@@ -1,7 +1,7 @@
-/* GENERATED part ui-comfort.js: ThemeForge 2.6.1, drop-in bundle (ui-theme/).
+/* GENERATED part ui-comfort.js: ThemeForge 2.6.2, drop-in bundle (ui-theme/).
    https://github.com/LaserLloyd/ThemeForge . Do not edit this copy: update the whole
    folder (python ui-theme/update.py) and keep app styles in the app.
-   body sha256: f937d93e13725a7b */
+   body sha256: c9f1d06953f023fb */
 /* ui-comfort.js: settings for reading comfort (optional part of ThemeForge; needs ui-theme.js and ui-components.js).
    Directions: docs/parts/comfort.md
 
@@ -107,5 +107,5 @@
     const only = host.dataset.uiComfort.split(',').map((s) => s.trim()).filter(Boolean);
     comfort(host, { only: only.length ? only : undefined, sample: host.dataset.sample !== 'false', reset: host.dataset.reset !== 'false' });
   });
-  UI.part('comfort', /*@version*/'2.6.1', true);
+  UI.part('comfort', /*@version*/'2.6.2', true);
 })(window);
