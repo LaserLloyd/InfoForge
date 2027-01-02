@@ -474,10 +474,22 @@ CHANGELOG.md  SECURITY.md  THIRD_PARTY_NOTICES.md
 scripts/install-hooks.sh          # once per clone
 uv sync --extra mcp
 uv run pytest
-python scripts/gen_docs.py        # after changing the CLI, config schema, errors or MCP tools
+uv run python scripts/gen_docs.py # after changing the CLI, config schema, errors or MCP tools
 ```
 
-CI also runs `python scripts/gen_docs.py --check` and `pip-audit`.
+The other checks CI runs:
+
+```bash
+uv run coverage run --source=src -m pytest && uv run coverage report --fail-under=80
+uvx ruff@0.16.5 check .                      # the version is pinned in .github/workflows/ci.yml
+uv run python scripts/gen_docs.py --check
+python3 scripts/themeforge/check.py          # the copy of the interface kit is whole and unedited
+uv export --locked --all-extras --no-emit-project --no-hashes -o /tmp/requirements.audit.txt
+uvx pip-audit -r /tmp/requirements.audit.txt --no-deps --disable-pip   # asks PyPI for known advisories
+```
+
+All of it runs in a plain container: no library files, podman, model server or GPU. CI also tests the server against the
+oldest and newest `mcp` it allows (the `mcp-compat` job).
 
 `scripts/scrub_check.py` is a fail-closed scanner for private data — API keys,
 private and Tailscale IP addresses, MagicDNS hostnames, absolute paths inside
